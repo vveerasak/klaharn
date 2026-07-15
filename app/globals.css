@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/* Design tokens (from design_handoff_tripsplit). No :root vars exist  */
+/* in the prototype — every value here is lifted verbatim from the     */
+/* prototype's inline styles / style-helpers.                          */
+/* ------------------------------------------------------------------ */
+@theme {
+  /* Fonts (wired to next/font CSS variables set on <html>) */
+  --font-sans: var(--font-plex-thai), var(--font-plex), system-ui, sans-serif;
+  --font-mono: var(--font-plex), ui-monospace, monospace;
+
+  /* Surfaces */
+  --color-canvas: #e9e6df;
+  --color-panel: #f4f2ec;
+  --color-card: #ffffff;
+  --color-inset: #faf9f5;
+  --color-eat-tile: #faf1eb;
+  --color-track: #e7e3db;
+
+  /* Borders / dividers (four distinct near-identical neutrals) */
+  --color-line: #e7e4dc;
+  --color-line-underline: #eceae3;
+  --color-divider: #f0ede6;
+  --color-divider-thin: #f2efe8;
+  --color-line-sidebar: #e2ded4;
+  --color-edge: #d6d2c8;
+
+  /* Text */
+  --color-ink: #1d1c19;
+  --color-secondary: #57544c;
+  --color-muted: #97938a;
+  --color-tab-inactive: #b8b3a8;
+
+  /* Green (Trips / brand) */
+  --color-green: #4c6138;
+  --color-green-dark: #3a4b2b;
+  --color-green-tint: #eef1e6;
+  --color-green-sub: #5b6b48;
+
+  /* Terracotta (Eat / Quick Split) */
+  --color-terracotta: #c26b4f;
+  --color-on-accent: #fdf6f1;
+  --color-pending: #faf0e9;
+
+  /* Danger */
+  --color-danger: #c0442e;
+  --color-danger-tint: #fbeeea;
+
+  /* No-discount / alcohol tag */
+  --color-tag-bg: #efe4d6;
+  --color-tag-text: #a5713f;
+
+  /* Radius */
+  --radius-tile: 14px;
+  --radius-card: 18px;
+  --radius-card-lg: 20px;
+
+  /* Shadows */
+  --shadow-panel: 0 0 60px rgba(40, 36, 28, 0.14);
+  --shadow-fab-dark: 0 8px 24px rgba(29, 28, 25, 0.28);
+  --shadow-fab-eat: 0 8px 24px rgba(194, 107, 79, 0.36);
+  --shadow-fab-green: 0 8px 24px rgba(76, 97, 56, 0.28);
+  --shadow-tabbar: 0 -4px 20px rgba(40, 36, 28, 0.05);
+
+  /* Desktop breakpoint */
+  --breakpoint-dt: 1180px;
+
+  /* Animations */
+  --animate-fade-in: fadeIn 0.28s ease;
+  --animate-fade-in-fast: fadeIn 0.25s ease;
+  --animate-pop-in: popIn 0.22s ease;
+  --animate-slide-up: slideUp 0.3s ease both;
+  --animate-slide-up-row: slideUp 0.25s ease both;
+  --animate-slide-up-sheet: slideUp 0.24s ease;
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes popIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes slideUp {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: var(--color-green);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--color-green-dark);
+}
+
+button {
+  cursor: pointer;
+}
+
+input:focus {
+  outline: none;
+}
+
+/* Fixed FABs / bottom bars: centered in the viewport on mobile, recentered
+   within the content region (offset by half the 300px sidebar) on desktop. */
+.ts-fixed {
+  left: 50%;
+  transform: translateX(-50%);
+}
+@media (min-width: 1180px) {
+  .ts-fixed {
+    left: calc(50% + 150px);
+  }
+}

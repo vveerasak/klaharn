@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#e9e6df;font-family:'IBM Plex Sans Thai','IBM Plex Sans',system-ui,sans-serif;color:#1d1c19;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:#4c6138;text-decoration:none}
+a:hover{color:#3a4b2b}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input{font-family:inherit}
+input:focus{outline:none}
+::-webkit-scrollbar{width:0;height:0}
+@keyframes popIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.ts-aside{display:none}
+@media(min-width:1180px){
+  .ts-aside{display:flex}
+  .ts-tabbar{display:none!important}
+  .ts-hasaside{padding-left:300px!important}
+  .ts-col{box-shadow:none!important}
+  .ts-col.ts-wide{max-width:1080px!important}
+  .ts-col.ts-narrow{max-width:640px!important}
+  .ts-fixed{left:calc(50% + 150px)!important}
+  .ts-grid{display:grid!important;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .ts-grid>*{margin-bottom:0!important}
+  .ts-pad{padding-left:28px!important;padding-right:28px!important}
+  .ts-head{padding:36px 34px 22px!important}
+}
+</style>
+</helmet>
+<div class="ts-wrap {{ wrapPad }}" style="min-height:100vh;display:flex;justify-content:center;align-items:flex-start;padding:0;background:#e9e6df">
+
+<sc-if value="{{ showAside }}" hint-placeholder-val="{{ false }}">
+<div class="ts-aside" style="position:fixed;top:0;left:0;height:100vh;width:300px;flex-direction:column;padding:34px 24px;background:#f4f2ec;border-right:1px solid #e2ded4;z-index:5">
+  <div style="display:flex;align-items:center;gap:10px">
+    <div style="width:38px;height:38px;border-radius:11px;background:#4c6138;color:#f4f2ec;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px">₿</div>
+    <div style="font-size:19px;font-weight:700">TripSplit</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:4px;margin-top:34px">
+    <button onClick="{{ onGoEat }}" style="{{ asideEatStyle }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v7M6 3a2 2 0 012 2v3a2 2 0 01-2 2m0 0v9M18 3c-1.5 0-3 2-3 5s1 4 3 4m0 0v7"/></svg>
+      หารบิล
+    </button>
+    <button onClick="{{ onGoTrips }}" style="{{ asideTripStyle }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M9 11v5M15 11v5"/></svg>
+      ทริป
+    </button>
+    <button onClick="{{ onOpenProfile }}" style="{{ asideProfileStyle }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1"/></svg>
+      โปรไฟล์
+    </button>
+  </div>
+  <button onClick="{{ onOpenProfile }}" style="margin-top:auto;display:flex;align-items:center;gap:11px;padding:12px;border-radius:14px;background:#fff;border:1px solid #e7e4dc;text-align:left">
+    <div style="width:38px;height:38px;border-radius:50%;background:#4c6138;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px">{{ profileInitial }}</div>
+    <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ profileName }}</div><div style="font-size:11.5px;color:#97938a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ profileEmail }}</div></div>
+  </button>
+</div>
+</sc-if>
+
+<div class="ts-col {{ colMode }}" style="width:100%;max-width:452px;min-height:100vh;background:#f4f2ec;position:relative;display:flex;flex-direction:column;box-shadow:0 0 60px rgba(40,36,28,.14);overflow:hidden">
+
+<!-- ===================== LOGIN ===================== -->
+<sc-if value="{{ isLogin }}" hint-placeholder-val="{{ false }}">
+<div style="min-height:100vh;display:flex;flex-direction:column;background:#4c6138;color:#f4f2ec;animation:fadeIn .3s ease">
+  <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:40px 30px">
+    <div style="width:64px;height:64px;border-radius:19px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700">₿</div>
+    <div style="font-size:34px;font-weight:700;margin-top:26px;line-height:1.15">หารเงินทริป<br>ไม่ต้องปวดหัว</div>
+    <div style="font-size:15px;opacity:.85;margin-top:14px;line-height:1.55;max-width:300px">จดค่าใช้จ่ายร่วมกัน หารค่าอาหารรายเมนู แล้วสรุปว่าใครต้องโอนใครเท่าไหร่ — ครบในที่เดียว</div>
+  </div>
+  <div style="padding:0 24px 44px">
+    <button onClick="{{ onLogin }}" style="width:100%;background:#fff;color:#1d1c19;border-radius:14px;padding:16px;font-size:15.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:11px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0012 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 010-4.2V7.06H2.18a11 11 0 000 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38z"/></svg>
+      เข้าสู่ระบบด้วย Google
+    </button>
+    <div style="font-size:11.5px;opacity:.7;text-align:center;margin-top:16px;line-height:1.5">การเข้าใช้งานถือว่ายอมรับข้อกำหนดและนโยบายความเป็นส่วนตัว</div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ===================== PROFILE ===================== -->
+<sc-if value="{{ isProfile }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:40px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ onBackFromProfile }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="font-size:19px;font-weight:700">โปรไฟล์</div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px;display:flex;align-items:center;gap:14px">
+    <div style="width:54px;height:54px;border-radius:50%;background:#4c6138;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px">{{ pf.initial }}</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:17px;font-weight:700">{{ pf.name }}</div>
+      <div style="font-size:13px;color:#97938a;display:flex;align-items:center;gap:5px"><svg width="14" height="14" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0012 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 010-4.2V7.06H2.18a11 11 0 000 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38z"/></svg>{{ pf.email }}</div>
+    </div>
+  </div>
+  <div style="font-size:12.5px;font-weight:600;color:#97938a;margin:0 2px 8px">ค่าเริ่มต้นของคุณ</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:13.5px;font-weight:600;margin-bottom:4px">ประเทศที่อยู่</div>
+    <div style="font-size:12px;color:#97938a;margin-bottom:10px">ประเทศนี้จะถูกเสนอเป็นอันดับแรกตอนสร้างทริป</div>
+    <div style="display:flex;align-items:center;gap:9px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:12px;padding:11px 13px;margin-bottom:8px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#97938a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+      <input value="{{ pf.query }}" onInput="{{ pf.onQuery }}" placeholder="ค้นหาประเทศ · ปัจจุบัน {{ pf.countryLabel }}" style="flex:1;font-size:14px;border:none;background:none">
+    </div>
+    <div style="max-height:230px;overflow-y:auto">
+      <sc-for list="{{ pf.results }}" as="c" hint-placeholder-count="6">
+        <button onClick="{{ c.onPick }}" style="{{ c.rowStyle }}">
+          <span style="font-size:22px;line-height:1;flex:none">{{ c.flag }}</span>
+          <span style="flex:1;font-size:14.5px;font-weight:600">{{ c.name }}</span>
+          <span style="{{ c.checkStyle }}">✓</span>
+          <span style="{{ c.curTag }}">{{ c.cur }}</span>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:13.5px;font-weight:600;margin-bottom:10px">สกุลเงินหลัก</div>
+    <div style="display:flex;flex-wrap:wrap;gap:7px">
+      <sc-for list="{{ pf.curChips }}" as="c" hint-placeholder-count="6">
+        <button onClick="{{ c.onPick }}" style="{{ c.style }}">{{ c.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+  <button onClick="{{ pf.onLogout }}" style="width:100%;background:#fbeeea;color:#c0442e;border-radius:14px;padding:15px;font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+    ออกจากระบบ
+  </button>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== EAT HOME (หารบิล) ===================== -->
+<sc-if value="{{ isEatHome }}" hint-placeholder-val="{{ true }}">
+<div style="animation:fadeIn .25s ease;padding-bottom:150px">
+<div class="ts-head" style="padding:56px 22px 20px;background:#c26b4f;color:#fdf6f1">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.75;font-weight:600">Quick Split · หารบิล</div>
+      <div style="font-size:26px;font-weight:700;margin-top:4px">หารค่าอาหาร</div>
+    </div>
+    <button onClick="{{ onOpenProfile }}" style="width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#fdf6f1">ปุ๊</button>
+  </div>
+  <div style="font-size:13.5px;opacity:.85;margin-top:12px;line-height:1.5;max-width:300px">สร้างบิล → แชร์ให้เพื่อน → แต่ละคนเลือกเฉพาะที่ตัวเองกิน ไม่ต้องสร้างทริป</div>
+</div>
+<div style="padding:18px 16px 0" class="ts-pad">
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:2px 2px 12px">บิลล่าสุด</div>
+  <div class="ts-grid">
+  <sc-for list="{{ eat.bills }}" as="b" hint-placeholder-count="2">
+    <button onClick="{{ b.onOpen }}" style="width:100%;text-align:left;background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:16px;margin-bottom:12px;display:block;animation:slideUp .3s ease both">
+      <div style="display:flex;align-items:center;gap:13px">
+        <div style="{{ b.iconStyle }}">{{ b.icon }}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.name }}</div>
+          <div style="font-size:12.5px;color:#97938a;margin-top:2px">{{ b.meta }}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:16px;font-weight:700">{{ b.totalLabel }}</div>
+          <div style="font-size:11px;color:#97938a">ยอดบิล</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:13px;padding-top:13px;border-top:1px solid #f0ede6">
+        <div style="display:flex">
+          <sc-for list="{{ b.avatars }}" as="a" hint-placeholder-count="3">
+            <div style="{{ a.style }}">{{ a.initial }}</div>
+          </sc-for>
+        </div>
+        <div style="{{ b.statusStyle }}">{{ b.statusLabel }}</div>
+      </div>
+    </button>
+  </sc-for>
+  </div>
+</div>
+<button class="ts-fixed" onClick="{{ onNewBill }}" style="position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:20;background:#c26b4f;color:#fdf6f1;border-radius:999px;padding:15px 26px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:9px;box-shadow:0 8px 24px rgba(194,107,79,.36)">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  หารบิลใหม่
+</button>
+</div>
+</sc-if>
+
+<!-- ===================== DASHBOARD (ทริป) ===================== -->
+<sc-if value="{{ isDashboard }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .25s ease;padding-bottom:150px">
+<div class="ts-head" style="padding:56px 22px 18px;background:#4c6138;color:#f4f2ec">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;font-weight:600">Trips · ทริป</div>
+      <div style="font-size:26px;font-weight:700;margin-top:4px">ทริปของคุณ</div>
+    </div>
+    <button onClick="{{ onOpenProfile }}" style="width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#f4f2ec">ปุ๊</button>
+  </div>
+  <div style="display:flex;gap:20px;margin-top:20px">
+    <div><div style="font-size:22px;font-weight:700">{{ dash.tripCount }}</div><div style="font-size:12px;opacity:.72">ทริปทั้งหมด</div></div>
+    <div style="width:1px;background:rgba(255,255,255,.2)"></div>
+    <div><div style="font-size:22px;font-weight:700">{{ dash.owedLabel }}</div><div style="font-size:12px;opacity:.72">คุณต้องได้คืน</div></div>
+  </div>
+</div>
+<div style="padding:18px 16px 0" class="ts-pad">
+  <div class="ts-grid">
+  <sc-for list="{{ dash.trips }}" as="t" hint-placeholder-count="2">
+    <button onClick="{{ t.onOpen }}" style="width:100%;text-align:left;background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:16px;margin-bottom:12px;display:block;animation:slideUp .3s ease both">
+      <div style="display:flex;align-items:center;gap:13px">
+        <div style="{{ t.iconStyle }}">{{ t.icon }}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.name }}</div>
+          <div style="font-size:12.5px;color:#97938a;margin-top:2px">{{ t.meta }}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:16px;font-weight:700">{{ t.totalLabel }}</div>
+          <div style="font-size:11px;color:#97938a">รวมทั้งหมด</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:13px;padding-top:13px;border-top:1px solid #f0ede6">
+        <div style="display:flex">
+          <sc-for list="{{ t.avatars }}" as="a" hint-placeholder-count="3">
+            <div style="{{ a.style }}">{{ a.initial }}</div>
+          </sc-for>
+        </div>
+        <div style="{{ t.statusStyle }}">{{ t.statusLabel }}</div>
+      </div>
+    </button>
+  </sc-for>
+  </div>
+</div>
+<button class="ts-fixed" onClick="{{ onNewTrip }}" style="position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:20;background:#1d1c19;color:#f4f2ec;border-radius:999px;padding:15px 26px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:9px;box-shadow:0 8px 24px rgba(29,28,25,.28)">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  สร้างทริปใหม่
+</button>
+</div>
+</sc-if>
+
+<!-- ===================== TRIP CREATE ===================== -->
+<sc-if value="{{ isTripCreate }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:100px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ onBackHome }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="font-size:19px;font-weight:700">สร้างทริปใหม่</div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:7px">ชื่อทริป</div>
+    <input value="{{ tf.name }}" onInput="{{ onTripName }}" placeholder="เช่น โตเกียว หน้าหนาว" style="width:100%;font-size:17px;font-weight:600;border:none;border-bottom:2px solid #eceae3;padding:6px 0 10px;background:none">
+  </div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:12px">ไปประเทศไหน</div>
+    <sc-if value="{{ tf.noCountry }}" hint-placeholder-val="{{ true }}">
+    <div>
+      <div style="display:flex;align-items:center;gap:9px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:12px;padding:11px 13px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#97938a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        <input value="{{ tf.query }}" onInput="{{ tf.onQuery }}" placeholder="ค้นหาประเทศ เช่น ญี่ปุ่น, japan" style="flex:1;font-size:14.5px;border:none;background:none">
+      </div>
+      <div style="margin-top:6px;max-height:290px;overflow-y:auto">
+        <sc-for list="{{ tf.results }}" as="c" hint-placeholder-count="6">
+          <button onClick="{{ c.onPick }}" style="{{ c.rowStyle }}">
+            <span style="font-size:24px;line-height:1;flex:none">{{ c.flag }}</span>
+            <span style="flex:1;font-size:14.5px;font-weight:600">{{ c.name }}</span>
+            <span style="{{ c.homeStyle }}">{{ c.homeTag }}</span>
+            <span style="{{ c.curTag }}">{{ c.cur }}</span>
+          </button>
+        </sc-for>
+        <sc-if value="{{ tf.noResults }}" hint-placeholder-val="{{ false }}">
+          <div style="text-align:center;padding:26px 10px;font-size:13.5px;color:#97938a">ไม่พบประเทศนี้ ลองพิมพ์ชื่ออื่น</div>
+        </sc-if>
+      </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{ tf.hasCountry }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;align-items:center;gap:12px;background:#eef1e6;border:1.5px solid #4c6138;border-radius:14px;padding:14px">
+        <span style="font-size:26px;line-height:1;flex:none">{{ tf.selFlag }}</span>
+        <span style="flex:1;font-size:16px;font-weight:700;color:#3a4b2b">{{ tf.selName }}</span>
+        <button onClick="{{ tf.onClearCountry }}" style="font-size:13px;font-weight:600;color:#4c6138;padding:6px 10px">เปลี่ยน</button>
+      </div>
+    </sc-if>
+  </div>
+  <sc-if value="{{ tf.hasCountry }}" hint-placeholder-val="{{ false }}">
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px;animation:popIn .22s ease">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">สกุลเงินที่จะใช้ในทริป</div>
+    <div style="display:flex;flex-wrap:wrap;gap:7px">
+      <sc-for list="{{ tf.curChips }}" as="c" hint-placeholder-count="4">
+        <button onClick="{{ c.onPick }}" style="{{ c.style }}">{{ c.label }}<span style="{{ c.subStyle }}">{{ c.sub }}</span></button>
+      </sc-for>
+    </div>
+    <div style="font-size:11.5px;color:#97938a;margin-top:11px;line-height:1.5">{{ tf.curNote }}</div>
+  </div>
+  </sc-if>
+</div>
+<button class="ts-fixed" onClick="{{ onSaveTrip }}" style="{{ saveTripStyle }}">สร้างทริป</button>
+</div>
+</sc-if>
+
+<!-- ===================== TRIP DETAIL ===================== -->
+<sc-if value="{{ isTrip }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .25s ease;padding-bottom:110px">
+<div class="ts-head" style="padding:52px 16px 16px;background:#4c6138;color:#f4f2ec">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <button onClick="{{ onBackHome }}" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;color:#f4f2ec">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div style="display:flex;gap:8px">
+      <button onClick="{{ onOpenInvite }}" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;color:#f4f2ec">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a1 1 0 001 1h14a1 1 0 001-1v-8"/><path d="M16 6l-4-4-4 4M12 2v14"/></svg>
+      </button>
+      <button onClick="{{ trip.onSettings }}" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;color:#f4f2ec">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div style="margin-top:16px">
+    <div style="font-size:25px;font-weight:700">{{ trip.name }}</div>
+    <div style="font-size:13px;opacity:.75;margin-top:3px">{{ trip.meta }}</div>
+  </div>
+  <div style="display:flex;gap:10px;margin-top:18px">
+    <div style="flex:1;background:rgba(255,255,255,.12);border-radius:14px;padding:12px 14px">
+      <div style="font-size:12px;opacity:.75">ยอดรวม</div>
+      <div style="font-size:19px;font-weight:700;margin-top:2px">{{ trip.totalLabel }}</div>
+    </div>
+    <div style="flex:1;background:rgba(255,255,255,.12);border-radius:14px;padding:12px 14px">
+      <div style="font-size:12px;opacity:.75">{{ trip.youLabel }}</div>
+      <div style="font-size:19px;font-weight:700;margin-top:2px">{{ trip.youAmount }}</div>
+    </div>
+  </div>
+</div>
+
+<div style="display:flex;gap:6px;padding:14px 16px 4px;position:sticky;top:0;background:#f4f2ec;z-index:10">
+  <button onClick="{{ onTabExpenses }}" style="{{ tabExpStyle }}">ค่าใช้จ่าย</button>
+  <button onClick="{{ onTabBalances }}" style="{{ tabBalStyle }}">สรุปยอด</button>
+  <button onClick="{{ onTabMembers }}" style="{{ tabMemStyle }}">สมาชิก</button>
+</div>
+
+<sc-if value="{{ tabIsExpenses }}" hint-placeholder-val="{{ true }}">
+<div style="padding:8px 16px 0" class="ts-pad">
+  <div class="ts-grid">
+  <sc-for list="{{ expenseList }}" as="e" hint-placeholder-count="3">
+    <button onClick="{{ e.onOpen }}" style="width:100%;text-align:left;background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:13px;animation:slideUp .25s ease both">
+      <div style="{{ e.iconStyle }}">{{ e.icon }}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ e.title }}</div>
+        <div style="font-size:12px;color:#97938a;margin-top:3px;display:flex;align-items:center;gap:6px">
+          <span>{{ e.payerLabel }}</span><span>·</span><span style="{{ e.badgeStyle }}">{{ e.badge }}</span>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:15.5px;font-weight:700">{{ e.amountLabel }}</div>
+        <div style="{{ e.origStyle }}">{{ e.origLabel }}</div>
+      </div>
+    </button>
+  </sc-for>
+  </div>
+  <sc-if value="{{ noExpenses }}" hint-placeholder-val="{{ false }}">
+    <div style="text-align:center;padding:48px 20px;color:#97938a">
+      <div style="font-size:15px;font-weight:600;color:#57544c">ยังไม่มีค่าใช้จ่าย</div>
+      <div style="font-size:13px;margin-top:4px">กดปุ่มด้านล่างเพื่อเพิ่มรายการแรก</div>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ tabIsBalances }}" hint-placeholder-val="{{ false }}">
+<div style="padding:8px 16px 0">
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:6px 2px 10px">ยอดสุทธิของแต่ละคน</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:6px 14px;margin-bottom:18px">
+    <sc-for list="{{ balanceList }}" as="b" hint-placeholder-count="4">
+      <div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #f2efe8">
+        <div style="{{ b.avStyle }}">{{ b.initial }}</div>
+        <div style="flex:1;font-size:14.5px;font-weight:500">{{ b.name }}</div>
+        <div style="{{ b.amtStyle }}">{{ b.amtLabel }}</div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:6px 2px 10px">โอนใครเท่าไหร่ให้จบ</div>
+  <sc-for list="{{ transferList }}" as="tr" hint-placeholder-count="2">
+    <div style="{{ tr.wrapStyle }}">
+      <div style="{{ tr.fromStyle }}">{{ tr.fromInit }}</div>
+      <div style="display:flex;flex-direction:column;align-items:center;color:#97938a">
+        <svg width="26" height="14" viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h20M17 2l5 5-5 5"/></svg>
+      </div>
+      <div style="{{ tr.toStyle }}">{{ tr.toInit }}</div>
+      <div style="flex:1;text-align:right">
+        <div style="{{ tr.amtStyle }}">{{ tr.amtLabel }}</div>
+        <div style="font-size:11px;color:#97938a">{{ tr.desc }}</div>
+      </div>
+      <button onClick="{{ tr.onSettle }}" style="{{ tr.btnStyle }}">{{ tr.btnLabel }}</button>
+    </div>
+  </sc-for>
+  <sc-if value="{{ allSettled }}" hint-placeholder-val="{{ false }}">
+    <div style="text-align:center;padding:32px 20px;background:#eef1e6;border-radius:16px;color:#3a4b2b">
+      <div style="font-size:15px;font-weight:700">เคลียร์ครบแล้ว 🎉</div>
+      <div style="font-size:13px;margin-top:4px;color:#5b6b48">ไม่มียอดค้างระหว่างสมาชิก</div>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ tabIsMembers }}" hint-placeholder-val="{{ false }}">
+<div style="padding:8px 16px 0">
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:6px 14px;margin-bottom:14px">
+    <sc-for list="{{ memberList }}" as="m" hint-placeholder-count="4">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f2efe8">
+        <div style="{{ m.avStyle }}">{{ m.initial }}</div>
+        <div style="flex:1">
+          <div style="font-size:14.5px;font-weight:600">{{ m.name }}</div>
+          <div style="font-size:12px;color:#97938a">{{ m.role }}</div>
+        </div>
+        <div style="{{ m.badgeStyle }}">{{ m.status }}</div>
+      </div>
+    </sc-for>
+  </div>
+  <button onClick="{{ onOpenInvite }}" style="width:100%;background:#eef1e6;color:#3a4b2b;border-radius:14px;padding:14px;font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+    เชิญเพื่อนเข้าทริป
+  </button>
+</div>
+</sc-if>
+
+<button class="ts-fixed" onClick="{{ onAddExpense }}" style="position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:20;width:calc(100% - 32px);max-width:420px;background:#1d1c19;color:#f4f2ec;border-radius:16px;padding:16px;font-size:15.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:9px;box-shadow:0 8px 24px rgba(29,28,25,.26)">
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  เพิ่มค่าใช้จ่าย
+</button>
+<sc-if value="{{ confirmDelete }}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;left:50%;transform:translateX(-50%);top:0;width:100%;max-width:452px;height:100vh;background:rgba(29,28,25,.5);z-index:40;display:flex;align-items:flex-end;animation:fadeIn .18s ease">
+  <div style="width:100%;background:#f4f2ec;border-radius:22px 22px 0 0;padding:24px 20px 30px;animation:slideUp .24s ease">
+    <div style="width:38px;height:4px;border-radius:2px;background:#d6d2c8;margin:0 auto 18px"></div>
+    <div style="font-size:18px;font-weight:700">ลบทริปนี้?</div>
+    <div style="font-size:13.5px;color:#57544c;margin-top:6px;line-height:1.5">ค่าใช้จ่ายและยอดหารทั้งหมดในทริปนี้จะถูกลบถาวร กู้คืนไม่ได้</div>
+    <div style="display:flex;gap:10px;margin-top:20px">
+      <button onClick="{{ onCancelDelete }}" style="flex:1;background:#fff;border:1px solid #e7e4dc;border-radius:14px;padding:15px;font-size:15px;font-weight:600;color:#57544c">ยกเลิก</button>
+      <button onClick="{{ onConfirmDelete }}" style="flex:1;background:#c0442e;color:#fff;border-radius:14px;padding:15px;font-size:15px;font-weight:600">ลบทริป</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ isTripSettings }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:40px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ onBackTrip }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div><div style="font-size:19px;font-weight:700">ตั้งค่าทริป</div><div style="font-size:12.5px;color:#97938a">{{ settings.name }}</div></div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:6px 2px 10px">สกุลเงินที่ใช้ในทริป</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:16px">
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{ curMgmt.chips }}" as="c" hint-placeholder-count="2">
+        <div style="{{ c.wrapStyle }}">{{ c.label }}<span style="{{ c.subStyle }}">{{ c.sub }}</span><button onClick="{{ c.onRemove }}" style="{{ c.rmStyle }}">×</button></div>
+      </sc-for>
+      <sc-if value="{{ curMgmt.hasAdd }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ curMgmt.onToggle }}" style="display:flex;align-items:center;gap:5px;padding:8px 13px;border-radius:999px;border:1.5px dashed #d6d2c8;background:#faf9f5;font-size:13.5px;font-weight:600;color:#57544c">＋ เพิ่ม</button>
+      </sc-if>
+    </div>
+    <sc-if value="{{ curMgmt.expand }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #f2efe8">
+        <div style="font-size:11.5px;color:#97938a;margin-bottom:7px">เลือกสกุลเงินที่จะเพิ่ม</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <sc-for list="{{ curMgmt.addChips }}" as="c" hint-placeholder-count="6">
+            <button onClick="{{ c.onPick }}" style="{{ c.style }}">{{ c.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+    <div style="font-size:11.5px;color:#97938a;margin-top:12px;line-height:1.5">สกุลหลักใช้คิดยอดรวม/ยอดหารของทริป · ลบเหลืออย่างน้อย 1 สกุล</div>
+  </div>
+  <button onClick="{{ settings.onDelete }}" style="width:100%;margin-top:16px;background:#fbeeea;color:#c0442e;border-radius:14px;padding:15px;font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M19 6l-1 14a1 1 0 01-1 1H7a1 1 0 01-1-1L5 6"/></svg>
+    ลบทริปนี้
+  </button>
+  <sc-if value="{{ confirmDelete }}" hint-placeholder-val="{{ false }}">
+  <div style="position:fixed;left:50%;transform:translateX(-50%);top:0;width:100%;max-width:452px;height:100vh;background:rgba(29,28,25,.5);z-index:40;display:flex;align-items:flex-end;animation:fadeIn .18s ease">
+    <div style="width:100%;background:#f4f2ec;border-radius:22px 22px 0 0;padding:24px 20px 30px;animation:slideUp .24s ease">
+      <div style="width:38px;height:4px;border-radius:2px;background:#d6d2c8;margin:0 auto 18px"></div>
+      <div style="font-size:18px;font-weight:700">ลบทริปนี้?</div>
+      <div style="font-size:13.5px;color:#57544c;margin-top:6px;line-height:1.5">ค่าใช้จ่ายและยอดหารทั้งหมดในทริปนี้จะถูกลบถาวร กู้คืนไม่ได้</div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button onClick="{{ onCancelDelete }}" style="flex:1;background:#fff;border:1px solid #e7e4dc;border-radius:14px;padding:15px;font-size:15px;font-weight:600;color:#57544c">ยกเลิก</button>
+        <button onClick="{{ onConfirmDelete }}" style="flex:1;background:#c0442e;color:#fff;border-radius:14px;padding:15px;font-size:15px;font-weight:600">ลบทริป</button>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:100px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ onBackTrip }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="font-size:19px;font-weight:700">เพิ่มค่าใช้จ่าย</div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:7px">รายการ</div>
+    <input value="{{ form.title }}" onInput="{{ onTitle }}" placeholder="เช่น มื้อเย็น Izakaya" style="width:100%;font-size:17px;font-weight:600;border:none;border-bottom:2px solid #eceae3;padding:6px 0 10px;background:none">
+    <div style="display:flex;gap:12px;margin-top:18px;align-items:flex-end">
+      <div style="flex:1">
+        <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:7px">จำนวนเงิน</div>
+        <input value="{{ form.amount }}" onInput="{{ onAmount }}" inputmode="decimal" placeholder="0" style="width:100%;font-size:26px;font-weight:700;border:none;border-bottom:2px solid #eceae3;padding:2px 0 8px;background:none">
+      </div>
+      <div style="width:96px">
+        <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:7px">สกุลเงิน</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px">
+          <sc-for list="{{ curChips }}" as="c" hint-placeholder-count="6">
+            <button onClick="{{ c.onPick }}" style="{{ c.style }}">{{ c.label }}</button>
+          </sc-for>
+          <sc-if value="{{ hasCurToAdd }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ onToggleCurExpand }}" style="padding:6px 9px;border-radius:8px;font-size:12px;font-weight:700;border:1.5px dashed #d6d2c8;background:#faf9f5;color:#57544c">＋</button>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+    <sc-if value="{{ curExpand }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #f2efe8">
+        <div style="font-size:11px;color:#97938a;margin-bottom:6px">เพิ่มสกุลเงินอื่นเข้าทริป</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px">
+          <sc-for list="{{ curAddChips }}" as="c" hint-placeholder-count="4">
+            <button onClick="{{ c.onPick }}" style="{{ c.style }}">{{ c.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ form.showConv }}" hint-placeholder-val="{{ false }}">
+      <div style="font-size:12px;color:#97938a;margin-top:10px">≈ {{ form.convLabel }} (สกุลหลักของทริป)</div>
+    </sc-if>
+  </div>
+
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">ใครจ่าย</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{ payerChips }}" as="p" hint-placeholder-count="4">
+        <button onClick="{{ p.onPick }}" style="{{ p.style }}"><span style="{{ p.dot }}">{{ p.initial }}</span>{{ p.name }}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">วิธีหาร</div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button onClick="{{ onModeEqual }}" style="{{ modeEqualStyle }}">
+        <div style="font-size:14px;font-weight:600">หารเท่ากัน</div>
+        <div style="font-size:11.5px;opacity:.7;margin-top:2px">แบ่งทุกคนเท่า ๆ กัน</div>
+      </button>
+      <button onClick="{{ onModeItems }}" style="{{ modeItemsStyle }}">
+        <div style="font-size:14px;font-weight:600">แยกรายการ</div>
+        <div style="font-size:11.5px;opacity:.7;margin-top:2px">แต่ละคนเลือกของตัวเอง</div>
+      </button>
+    </div>
+    <sc-if value="{{ modeIsEqual }}" hint-placeholder-val="{{ true }}">
+      <div>
+        <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">หารกับใครบ้าง</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{ partChips }}" as="p" hint-placeholder-count="4">
+            <button onClick="{{ p.onToggle }}" style="{{ p.style }}"><span style="{{ p.dot }}">{{ p.initial }}</span>{{ p.name }}</button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ form.hasSplitPreview }}" hint-placeholder-val="{{ false }}">
+          <div style="margin-top:14px;padding:12px 14px;background:#faf9f5;border-radius:12px;font-size:13px;color:#57544c">คนละ <b style="color:#1d1c19">{{ form.perHead }}</b> · {{ form.partCount }} คน</div>
+        </sc-if>
+      </div>
+    </sc-if>
+    <sc-if value="{{ modeIsItems }}" hint-placeholder-val="{{ false }}">
+      <div>
+        <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">รายการ</div>
+        <sc-for list="{{ form.items }}" as="it" hint-placeholder-count="2">
+          <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+            <input value="{{ it.name }}" onInput="{{ it.onName }}" placeholder="ชื่อรายการ" style="flex:1;min-width:0;font-size:14px;border:1px solid #e7e4dc;border-radius:10px;padding:10px 12px;background:#faf9f5">
+            <input value="{{ it.price }}" onInput="{{ it.onPrice }}" inputmode="decimal" placeholder="ราคา" style="width:66px;font-size:14px;border:1px solid #e7e4dc;border-radius:10px;padding:10px 8px;background:#faf9f5">
+            <button onClick="{{ it.onAlcohol }}" title="ไม่รวมส่วนลด" style="{{ it.alcStyle }}">🚫</button>
+            <button onClick="{{ it.onRemove }}" style="width:34px;height:38px;border-radius:9px;background:#f4f2ec;color:#c26b4f;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none">×</button>
+          </div>
+        </sc-for>
+        <button onClick="{{ onAddItem }}" style="width:100%;border:1.5px dashed #d6d2c8;border-radius:11px;padding:11px;font-size:13.5px;font-weight:600;color:#57544c;margin-top:2px">+ เพิ่มรายการ</button>
+        <div style="margin-top:12px;padding:12px 14px;background:#faf9f5;border-radius:12px;font-size:13px;color:#57544c">แตะ 🚫 กันรายการที่โปรไม่ลด (เช่น เหล้า/ค่าบริการ) · ตั้งส่วนลด/VAT/service charge ได้ในหน้าถัดไป · เพื่อนเลือกของตัวเองได้เลย</div>
+      </div>
+    </sc-if>
+  </div>
+</div>
+<button class="ts-fixed" onClick="{{ onSaveExpense }}" style="{{ saveBtnStyle }}">บันทึกค่าใช้จ่าย</button>
+</div>
+</sc-if>
+
+<!-- ===================== EAT CREATE (บิลใหม่) ===================== -->
+<sc-if value="{{ isEatCreate }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:100px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ onBackEat }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="font-size:19px;font-weight:700">บิลใหม่</div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:7px">ชื่อร้าน / มื้อ</div>
+    <input value="{{ ef.name }}" onInput="{{ onBillName }}" placeholder="เช่น ส้มตำแซ่บ" style="width:100%;font-size:17px;font-weight:600;border:none;border-bottom:2px solid #eceae3;padding:6px 0 10px;background:none">
+  </div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">สกุลเงิน</div>
+    <div style="display:flex;flex-wrap:wrap;gap:7px">
+      <sc-for list="{{ ef.curChips }}" as="c" hint-placeholder-count="6">
+        <button onClick="{{ c.onPick }}" style="{{ c.style }}">{{ c.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">ใครอยู่ในบิลนี้</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <sc-for list="{{ ef.members }}" as="m" hint-placeholder-count="3">
+        <div style="display:flex;align-items:center;gap:6px;border-radius:999px;padding:6px 8px 6px 6px;background:#faf9f5;border:1px solid #e7e4dc">
+          <span style="{{ m.dot }}">{{ m.initial }}</span>
+          <span style="font-size:13.5px;font-weight:600;color:#57544c">{{ m.name }}</span>
+          <sc-if value="{{ m.removable }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ m.onRemove }}" style="width:18px;height:18px;border-radius:50%;background:#ece9e2;color:#97938a;font-size:14px;display:flex;align-items:center;justify-content:center;line-height:1">×</button>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:8px">
+      <input value="{{ ef.newName }}" onInput="{{ onNewName }}" onKeyDown="{{ onNewNameKey }}" placeholder="ชื่อเพื่อน" style="flex:1;font-size:14px;border:1px solid #e7e4dc;border-radius:11px;padding:11px 13px;background:#faf9f5">
+      <button onClick="{{ onAddMember }}" style="flex:none;background:#eef1e6;color:#3a4b2b;border-radius:11px;padding:0 18px;font-size:14px;font-weight:600">เพิ่ม</button>
+    </div>
+  </div>
+
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">ใครสำรองจ่ายไปก่อน</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{ ef.payerChips }}" as="p" hint-placeholder-count="3">
+        <button onClick="{{ p.onPick }}" style="{{ p.style }}"><span style="{{ p.dot }}">{{ p.initial }}</span>{{ p.name }}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:18px;padding:18px;margin-bottom:14px">
+    <div style="font-size:12.5px;font-weight:600;color:#97938a;margin-bottom:10px">รายการอาหาร</div>
+    <sc-for list="{{ ef.items }}" as="it" hint-placeholder-count="2">
+      <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+        <input value="{{ it.name }}" onInput="{{ it.onName }}" placeholder="ชื่อเมนู" style="flex:1;min-width:0;font-size:14px;border:1px solid #e7e4dc;border-radius:10px;padding:10px 12px;background:#faf9f5">
+        <input value="{{ it.price }}" onInput="{{ it.onPrice }}" inputmode="decimal" placeholder="ราคา" style="width:66px;font-size:14px;border:1px solid #e7e4dc;border-radius:10px;padding:10px 8px;background:#faf9f5">
+        <button onClick="{{ it.onAlcohol }}" title="แอลกอฮอล์" style="{{ it.alcStyle }}">🍺</button>
+        <button onClick="{{ it.onRemove }}" style="width:34px;height:38px;border-radius:9px;background:#f4f2ec;color:#c26b4f;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none">×</button>
+      </div>
+    </sc-for>
+    <button onClick="{{ onAddEatItem }}" style="width:100%;border:1.5px dashed #d6d2c8;border-radius:11px;padding:11px;font-size:13.5px;font-weight:600;color:#57544c;margin-top:2px">+ เพิ่มเมนู</button>
+    <div style="font-size:11.5px;color:#97938a;margin-top:9px;line-height:1.5">แตะ 🍺 เพื่อระบุว่าเป็นเครื่องดื่มแอลกอฮอล์ — ส่วนลดเฉพาะค่าอาหารจะไม่รวมรายการนี้</div>
+    <sc-if value="{{ ef.hasTotal }}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:12px;padding:12px 14px;background:#faf9f5;border-radius:12px;font-size:13px;color:#57544c">ยอดบิลรวม <b style="color:#1d1c19">{{ ef.totalLabel }}</b></div>
+    </sc-if>
+  </div>
+</div>
+<button class="ts-fixed" onClick="{{ onSaveBill }}" style="{{ saveBillStyle }}">สร้างบิล แล้วแชร์ให้เพื่อน</button>
+</div>
+</sc-if>
+
+<!-- ===================== BILL SPLIT (item select) — trip + eat ===================== -->
+<sc-if value="{{ showSplit }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:160px">
+<div style="padding:50px 16px 16px;background:#1d1c19;color:#f4f2ec">
+  <button onClick="{{ split.onBack }}" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;color:#f4f2ec">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="margin-top:14px;font-size:22px;font-weight:700">{{ split.title }}</div>
+  <div style="font-size:13px;opacity:.7;margin-top:3px">{{ split.meta }}</div>
+</div>
+
+<sc-if value="{{ split.isItems }}" hint-placeholder-val="{{ true }}">
+<div>
+<sc-if value="{{ split.hasModes }}" hint-placeholder-val="{{ false }}">
+<div style="padding:16px 16px 0">
+  <div style="display:flex;gap:6px;background:#e7e3db;border-radius:12px;padding:4px">
+    <button onClick="{{ split.onModeSelf }}" style="{{ split.segSelfStyle }}">ฉันเลือกเอง</button>
+    <button onClick="{{ split.onModeOwner }}" style="{{ split.segOwnerStyle }}">เจ้าของจัดให้</button>
+  </div>
+</div>
+</sc-if>
+<sc-if value="{{ split.selfMode }}" hint-placeholder-val="{{ true }}">
+<div style="padding:14px 16px 6px">
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin-bottom:9px">เลือกดูในนามของ</div>
+  <div style="display:flex;flex-wrap:wrap;gap:7px">
+    <sc-for list="{{ split.whoChips }}" as="w" hint-placeholder-count="4">
+      <button onClick="{{ w.onPick }}" style="{{ w.style }}"><span style="{{ w.dot }}">{{ w.initial }}</span>{{ w.name }}</button>
+    </sc-for>
+  </div>
+  <div style="font-size:12.5px;color:#97938a;margin-top:10px">แตะ{{ split.itemNoun }}ที่ <b style="color:#4c6138">{{ split.meName }}</b> {{ split.takeVerb }} — ราคาจะถูกหารเฉพาะคนที่เลือก</div>
+</div>
+</sc-if>
+<sc-if value="{{ split.assignMode }}" hint-placeholder-val="{{ false }}">
+<div style="padding:14px 16px 2px">
+  <div style="font-size:12.5px;color:#97938a">{{ split.assignNote }}</div>
+</div>
+</sc-if>
+<div style="padding:8px 16px 0">
+  <sc-for list="{{ split.items }}" as="it" hint-placeholder-count="4">
+    <sc-if value="{{ it.selfMode }}" hint-placeholder-val="{{ true }}">
+    <button onClick="{{ it.onToggle }}" style="{{ it.rowStyle }}">
+      <div style="{{ it.checkStyle }}">
+        <sc-if value="{{ it.mine }}" hint-placeholder-val="{{ false }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        </sc-if>
+      </div>
+      <div style="flex:1;min-width:0;text-align:left">
+        <div style="font-size:14.5px;font-weight:600">{{ it.name }}<span style="{{ it.alcTag }}">{{ it.alcLabel }}</span></div>
+        <div style="display:flex;align-items:center;gap:5px;margin-top:5px;min-height:28px">
+          <sc-for list="{{ it.claimers }}" as="c" hint-placeholder-count="2">
+            <div style="{{ c.style }}">{{ c.initial }}</div>
+          </sc-for>
+          <span style="{{ it.claimTextStyle }}">{{ it.claimText }}</span>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:14.5px;font-weight:700">{{ it.priceLabel }}</div>
+        <div style="{{ it.perStyle }}">{{ it.perLabel }}</div>
+      </div>
+    </button>
+    </sc-if>
+    <sc-if value="{{ it.assignMode }}" hint-placeholder-val="{{ false }}">
+    <div style="background:#fff;border:1.5px solid #e7e4dc;border-radius:15px;padding:14px;margin-bottom:9px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div style="font-size:14.5px;font-weight:600">{{ it.name }}<span style="{{ it.alcTag }}">{{ it.alcLabel }}</span></div>
+        <div style="font-size:14.5px;font-weight:700;flex:none">{{ it.priceLabel }}</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:11px">
+        <sc-for list="{{ it.people }}" as="p" hint-placeholder-count="3">
+          <button onClick="{{ p.onToggle }}" style="{{ p.style }}"><span style="{{ p.dot }}">{{ p.initial }}</span>{{ p.name }}</button>
+        </sc-for>
+      </div>
+      <div style="font-size:11.5px;margin-top:10px;{{ it.assignNoteStyle }}">{{ it.claimText }}</div>
+    </div>
+    </sc-if>
+  </sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ split.isEqual }}" hint-placeholder-val="{{ false }}">
+<div style="padding:16px 16px 0">
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin-bottom:9px">หารเท่ากันระหว่างสมาชิก</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:6px 14px">
+    <sc-for list="{{ split.equalRows }}" as="r" hint-placeholder-count="4">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f2efe8">
+        <div style="{{ r.avStyle }}">{{ r.initial }}</div>
+        <div style="flex:1;font-size:14.5px;font-weight:500">{{ r.name }}</div>
+        <div style="font-size:14.5px;font-weight:700">{{ r.amtLabel }}</div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ split.showBreakdown }}" hint-placeholder-val="{{ false }}">
+<div style="padding:14px 16px 0">
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:0 2px 10px">ปรับยอดรวม</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:14px 16px">
+    <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;color:#57544c"><span>รายการปกติ</span><span style="font-weight:600;color:#1d1c19">{{ split.bd.foodLabel }}</span></div>
+    <sc-if value="{{ split.bd.hasAlc }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;color:#57544c"><span style="white-space:nowrap">🚫 ไม่รวมส่วนลด</span><span style="font-weight:600;color:#1d1c19">{{ split.bd.alcLabel }}</span></div>
+    </sc-if>
+    <div style="padding:9px 0 5px;margin-top:4px;border-top:1px solid #f2efe8">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:#57544c">
+        <span>ส่วนลด</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <sc-if value="{{ split.bd.hasDisc }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#c26b4f">{{ split.bd.discLabel }}</span></sc-if>
+          <div style="display:flex;gap:2px;background:#f0ede6;border-radius:9px;padding:3px">
+            <button onClick="{{ split.bd.onTypePct }}" style="{{ split.bd.typePctStyle }}">%</button>
+            <button onClick="{{ split.bd.onTypeAmt }}" style="{{ split.bd.typeAmtStyle }}">{{ split.bd.curSym }}</button>
+          </div>
+          <sc-if value="{{ split.bd.isPercent }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><input value="{{ split.bd.discPct }}" onInput="{{ split.bd.onDiscPct }}" inputmode="decimal" placeholder="0" style="width:30px;text-align:right;font-size:14px;font-weight:700;color:#c26b4f;border:none;background:none"><span style="color:#97938a">%</span></div>
+          </sc-if>
+          <sc-if value="{{ split.bd.isAmount }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><span style="color:#97938a">{{ split.bd.curSym }}</span><input value="{{ split.bd.discAmt }}" onInput="{{ split.bd.onDiscAmt }}" inputmode="decimal" placeholder="0" style="width:50px;text-align:right;font-size:14px;font-weight:700;color:#c26b4f;border:none;background:none"></div>
+          </sc-if>
+        </div>
+      </div>
+      <sc-if value="{{ split.bd.isAmount }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:7px;margin-top:10px">
+          <span style="font-size:12px;color:#97938a">เฉลี่ยแบบ</span>
+          <button onClick="{{ split.bd.onSplitProp }}" style="{{ split.bd.splitPropStyle }}">ตามที่กิน</button>
+          <button onClick="{{ split.bd.onSplitEqual }}" style="{{ split.bd.splitEqualStyle }}">หารเท่ากัน</button>
+        </div>
+      </sc-if>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:13.5px;color:#57544c;border-top:1px solid #f2efe8">
+      <span>Service charge</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <sc-if value="{{ split.bd.serviceOn }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#1d1c19">{{ split.bd.serviceLabel }}</span></sc-if>
+        <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><input value="{{ split.bd.serviceRate }}" onInput="{{ split.bd.onService }}" inputmode="decimal" placeholder="0" style="width:32px;text-align:right;font-size:14px;font-weight:700;color:#1d1c19;border:none;background:none"><span style="color:#97938a">%</span></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:13.5px;color:#57544c">
+      <span>VAT</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <sc-if value="{{ split.bd.vatOn }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#1d1c19">{{ split.bd.vatLabel }}</span></sc-if>
+        <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><input value="{{ split.bd.vatRate }}" onInput="{{ split.bd.onVat }}" inputmode="decimal" placeholder="0" style="width:32px;text-align:right;font-size:14px;font-weight:700;color:#1d1c19;border:none;background:none"><span style="color:#97938a">%</span></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;padding:9px 0 3px;font-size:15.5px;font-weight:700;border-top:1px solid #f2efe8;margin-top:2px"><span>รวมสุทธิ</span><span style="color:#4c6138">{{ split.bd.netLabel }}</span></div>
+  </div>
+</div>
+</sc-if>
+
+<div class="ts-fixed" style="position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:452px;background:#fff;border-top:1px solid #e7e4dc;padding:14px 16px 22px;z-index:20">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+    <div>
+      <div style="font-size:12.5px;color:#97938a">{{ split.footLabel }}</div>
+      <div style="font-size:22px;font-weight:700;color:#4c6138">{{ split.footAmount }}</div>
+    </div>
+    <sc-if value="{{ split.hasUnassigned }}" hint-placeholder-val="{{ false }}">
+      <div style="text-align:right;font-size:12px;color:#c26b4f;max-width:150px">ยังไม่มีคนเลือก {{ split.unassignedLabel }}</div>
+    </sc-if>
+  </div>
+  <sc-if value="{{ split.isEat }}" hint-placeholder-val="{{ false }}">
+    <button onClick="{{ split.onSummary }}" style="width:100%;margin-top:8px;background:#1d1c19;color:#f4f2ec;border-radius:14px;padding:14px;font-size:15px;font-weight:600">ดูสรุปว่าใครจ่ายเท่าไหร่</button>
+  </sc-if>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== EAT SUMMARY (สรุปบิล) ===================== -->
+<sc-if value="{{ isEatSummary }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:40px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ esum.onBack }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="font-size:19px;font-weight:700">สรุปบิล</div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="background:#4c6138;color:#f4f2ec;border-radius:20px;padding:20px;margin-bottom:16px">
+    <div style="font-size:14px;opacity:.85">{{ esum.title }}</div>
+    <div style="font-size:30px;font-weight:700;margin-top:4px">{{ esum.total }}</div>
+    <div style="display:flex;align-items:center;gap:9px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.18)">
+      <div style="{{ esum.payerAv }}">{{ esum.payerInit }}</div>
+      <div style="flex:1"><div style="font-size:14px;font-weight:600">{{ esum.payerName }} สำรองจ่ายไปก่อน</div><div style="font-size:12px;opacity:.8">รอรับคืนจากเพื่อน</div></div>
+      <div style="font-size:16px;font-weight:700">{{ esum.collectLabel }}</div>
+    </div>
+  </div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:14px 16px;margin-bottom:18px">
+    <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;color:#57544c"><span>ค่าอาหาร</span><span style="font-weight:600;color:#1d1c19">{{ esum.foodLabel }}</span></div>
+    <sc-if value="{{ esum.hasAlc }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;color:#57544c"><span>🍺 แอลกอฮอล์</span><span style="font-weight:600;color:#1d1c19">{{ esum.alcLabel }}</span></div>
+    </sc-if>
+    <div style="padding:9px 0 5px;margin-top:4px;border-top:1px solid #f2efe8">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:#57544c">
+        <span>ส่วนลดค่าอาหาร</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <sc-if value="{{ esum.hasDisc }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#c26b4f">{{ esum.discLabel }}</span></sc-if>
+          <div style="display:flex;gap:2px;background:#f0ede6;border-radius:9px;padding:3px">
+            <button onClick="{{ esum.onTypePct }}" style="{{ esum.typePctStyle }}">%</button>
+            <button onClick="{{ esum.onTypeAmt }}" style="{{ esum.typeAmtStyle }}">{{ esum.curSym }}</button>
+          </div>
+          <sc-if value="{{ esum.isPercent }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><input value="{{ esum.discPct }}" onInput="{{ esum.onDiscPct }}" inputmode="decimal" placeholder="0" style="width:30px;text-align:right;font-size:14px;font-weight:700;color:#c26b4f;border:none;background:none"><span style="color:#97938a">%</span></div>
+          </sc-if>
+          <sc-if value="{{ esum.isAmount }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><span style="color:#97938a">{{ esum.curSym }}</span><input value="{{ esum.discAmt }}" onInput="{{ esum.onDiscAmt }}" inputmode="decimal" placeholder="0" style="width:50px;text-align:right;font-size:14px;font-weight:700;color:#c26b4f;border:none;background:none"></div>
+          </sc-if>
+        </div>
+      </div>
+      <sc-if value="{{ esum.isAmount }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:7px;margin-top:10px">
+          <span style="font-size:12px;color:#97938a">เฉลี่ยแบบ</span>
+          <button onClick="{{ esum.onSplitProp }}" style="{{ esum.splitPropStyle }}">ตามที่กิน</button>
+          <button onClick="{{ esum.onSplitEqual }}" style="{{ esum.splitEqualStyle }}">หารเท่ากัน</button>
+        </div>
+      </sc-if>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:13.5px;color:#57544c;border-top:1px solid #f2efe8">
+      <span>Service charge</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <sc-if value="{{ esum.serviceOn }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#1d1c19">{{ esum.serviceLabel }}</span></sc-if>
+        <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><input value="{{ esum.serviceRate }}" onInput="{{ esum.onService }}" inputmode="decimal" placeholder="0" style="width:32px;text-align:right;font-size:14px;font-weight:700;color:#1d1c19;border:none;background:none"><span style="color:#97938a">%</span></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:13.5px;color:#57544c">
+      <span>VAT</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <sc-if value="{{ esum.vatOn }}" hint-placeholder-val="{{ false }}"><span style="font-weight:600;color:#1d1c19">{{ esum.vatLabel }}</span></sc-if>
+        <div style="display:flex;align-items:center;gap:2px;background:#faf9f5;border:1px solid #e7e4dc;border-radius:9px;padding:6px 9px"><input value="{{ esum.vatRate }}" onInput="{{ esum.onVat }}" inputmode="decimal" placeholder="0" style="width:32px;text-align:right;font-size:14px;font-weight:700;color:#1d1c19;border:none;background:none"><span style="color:#97938a">%</span></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;padding:9px 0 3px;font-size:15.5px;font-weight:700;border-top:1px solid #f2efe8;margin-top:2px"><span>รวมสุทธิ</span><span style="color:#4c6138">{{ esum.netLabel }}</span></div>
+  </div>
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:0 2px 10px">แต่ละคนต้องจ่ายให้ {{ esum.payerName }}</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:6px 14px;margin-bottom:18px">
+    <sc-for list="{{ esum.rows }}" as="r" hint-placeholder-count="3">
+      <div style="display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #f2efe8">
+        <div style="{{ r.avStyle }}">{{ r.initial }}</div>
+        <div style="flex:1"><div style="font-size:14.5px;font-weight:600">{{ r.name }}</div><div style="{{ r.subStyle }}">{{ r.sub }}</div></div>
+        <div style="font-size:15.5px;font-weight:700;color:#c26b4f">{{ r.amtLabel }}</div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:flex;gap:8px">
+    <div style="flex:1;background:#fff;border:1px solid #e7e4dc;border-radius:12px;padding:13px 14px;font-size:13px;font-family:'IBM Plex Sans',monospace;color:#57544c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center">{{ esum.link }}</div>
+    <button onClick="{{ onCopyEat }}" style="{{ esum.copyStyle }}">{{ esum.copyLabel }}</button>
+  </div>
+  <div style="font-size:12px;color:#97938a;margin-top:10px;text-align:center">ส่งลิงก์นี้ให้เพื่อนที่ยังไม่ได้เลือกเมนู</div>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== INVITE / SHARE (trip) ===================== -->
+<sc-if value="{{ isInvite }}" hint-placeholder-val="{{ false }}">
+<div style="animation:fadeIn .28s ease;min-height:100vh;background:#f4f2ec;padding-bottom:40px">
+<div style="display:flex;align-items:center;gap:12px;padding:50px 16px 14px">
+  <button onClick="{{ onBackTrip }}" style="width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #e7e4dc;display:flex;align-items:center;justify-content:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d1c19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div style="font-size:19px;font-weight:700">เชิญเพื่อน</div>
+</div>
+<div style="padding:6px 16px 0">
+  <div style="background:#4c6138;color:#f4f2ec;border-radius:20px;padding:22px;margin-bottom:16px">
+    <div style="font-size:16px;font-weight:700">แชร์ลิงก์ทริปนี้</div>
+    <div style="font-size:13px;opacity:.8;margin-top:4px;line-height:1.5">เพื่อนกดลิงก์เข้ามาช่วยเติมค่าใช้จ่าย และเลือกเมนูที่ตัวเองกินได้ทันที ไม่ต้องสมัครสมาชิก</div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <div style="flex:1;background:rgba(255,255,255,.14);border-radius:12px;padding:13px 14px;font-size:13px;font-family:'IBM Plex Sans',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ invite.link }}</div>
+      <button onClick="{{ onCopy }}" style="{{ invite.copyStyle }}">{{ invite.copyLabel }}</button>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px;margin-bottom:20px">
+    <button onClick="{{ onCopy }}" style="flex:1;background:#fff;border:1px solid #e7e4dc;border-radius:14px;padding:15px 10px;display:flex;flex-direction:column;align-items:center;gap:7px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4c6138" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>
+      <span style="font-size:12.5px;font-weight:600">คัดลอกลิงก์</span>
+    </button>
+    <button style="flex:1;background:#fff;border:1px solid #e7e4dc;border-radius:14px;padding:15px 10px;display:flex;flex-direction:column;align-items:center;gap:7px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4c6138" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8l9 5 9-5"/></svg>
+      <span style="font-size:12.5px;font-weight:600">ส่งข้อความ</span>
+    </button>
+    <button style="flex:1;background:#fff;border:1px solid #e7e4dc;border-radius:14px;padding:15px 10px;display:flex;flex-direction:column;align-items:center;gap:7px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4c6138" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8M12 8v8"/></svg>
+      <span style="font-size:12.5px;font-weight:600">QR โค้ด</span>
+    </button>
+  </div>
+  <div style="font-size:13px;font-weight:600;color:#57544c;margin:0 2px 10px">สมาชิกในทริป ({{ invite.count }})</div>
+  <div style="background:#fff;border:1px solid #e7e4dc;border-radius:16px;padding:6px 14px">
+    <sc-for list="{{ invite.members }}" as="m" hint-placeholder-count="4">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f2efe8">
+        <div style="{{ m.avStyle }}">{{ m.initial }}</div>
+        <div style="flex:1">
+          <div style="font-size:14.5px;font-weight:600">{{ m.name }}</div>
+          <div style="font-size:12px;color:#97938a">{{ m.role }}</div>
+        </div>
+        <div style="{{ m.badgeStyle }}">{{ m.status }}</div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== BOTTOM TAB BAR ===================== -->
+<sc-if value="{{ showTabBar }}" hint-placeholder-val="{{ true }}">
+<div class="ts-tabbar" style="position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:452px;background:#fff;border-top:1px solid #e7e4dc;display:flex;z-index:30;padding:9px 0 22px;box-shadow:0 -4px 20px rgba(40,36,28,.05)">
+  <button onClick="{{ onGoEat }}" style="{{ tabEatStyle }}">
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v7M6 3a2 2 0 012 2v3a2 2 0 01-2 2m0 0v9M18 3c-1.5 0-3 2-3 5s1 4 3 4m0 0v7"/></svg>
+    <span style="font-size:11px;font-weight:600">หารบิล</span>
+  </button>
+  <button onClick="{{ onGoTrips }}" style="{{ tabTripStyle }}">
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M9 11v5M15 11v5"/></svg>
+    <span style="font-size:11px;font-weight:600">ทริป</span>
+  </button>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:452,&quot;height&quot;:900}}">
+class Component extends DCLogic {
+  RATE = { THB:1, JPY:0.24, USD:36, EUR:39, KRW:0.027, SGD:27, GBP:46, CHF:40, MYR:7.6, VND:0.0014, CNY:5, HKD:4.6, TWD:1.1, AUD:24, IDR:0.0022 };
+  SYM = { THB:'฿', JPY:'¥', USD:'$', EUR:'€', KRW:'₩', SGD:'S$', GBP:'£', CHF:'Fr', MYR:'RM', VND:'₫', CNY:'CN¥', HKD:'HK$', TWD:'NT$', AUD:'A$', IDR:'Rp' };
+  CURS = ['THB','JPY','USD','EUR','KRW','SGD'];
+  COUNTRIES = [
+    {code:'JP', name:'ญี่ปุ่น', en:'japan', flag:'🇯🇵', cur:'JPY', icon:'🗼', bg:'#e7eff0'},
+    {code:'KR', name:'เกาหลีใต้', en:'south korea', flag:'🇰🇷', cur:'KRW', icon:'🏯', bg:'#f3eef0'},
+    {code:'US', name:'สหรัฐอเมริกา', en:'usa united states america', flag:'🇺🇸', cur:'USD', icon:'🗽', bg:'#eef1f6'},
+    {code:'GB', name:'สหราชอาณาจักร', en:'uk united kingdom britain england', flag:'🇬🇧', cur:'GBP', icon:'🎡', bg:'#eef0f4'},
+    {code:'FR', name:'ฝรั่งเศส', en:'france', flag:'🇫🇷', cur:'EUR', icon:'🗼', bg:'#eef0e9'},
+    {code:'IT', name:'อิตาลี', en:'italy', flag:'🇮🇹', cur:'EUR', icon:'🍕', bg:'#f1efe7'},
+    {code:'DE', name:'เยอรมนี', en:'germany', flag:'🇩🇪', cur:'EUR', icon:'🍺', bg:'#f0ede6'},
+    {code:'ES', name:'สเปน', en:'spain', flag:'🇪🇸', cur:'EUR', icon:'💃', bg:'#f6efe9'},
+    {code:'CH', name:'สวิตเซอร์แลนด์', en:'switzerland', flag:'🇨🇭', cur:'CHF', icon:'🏔️', bg:'#eef1f2'},
+    {code:'SG', name:'สิงคโปร์', en:'singapore', flag:'🇸🇬', cur:'SGD', icon:'🦁', bg:'#f6efe9'},
+    {code:'MY', name:'มาเลเซีย', en:'malaysia', flag:'🇲🇾', cur:'MYR', icon:'🏙️', bg:'#eef1ee'},
+    {code:'VN', name:'เวียดนาม', en:'vietnam', flag:'🇻🇳', cur:'VND', icon:'🛵', bg:'#f2eee8'},
+    {code:'CN', name:'จีน', en:'china', flag:'🇨🇳', cur:'CNY', icon:'🐼', bg:'#f3eeea'},
+    {code:'HK', name:'ฮ่องกง', en:'hong kong', flag:'🇭🇰', cur:'HKD', icon:'🌆', bg:'#eef0f2'},
+    {code:'TW', name:'ไต้หวัน', en:'taiwan', flag:'🇹🇼', cur:'TWD', icon:'🧋', bg:'#f1eee8'},
+    {code:'AU', name:'ออสเตรเลีย', en:'australia', flag:'🇦🇺', cur:'AUD', icon:'🦘', bg:'#f2efe8'},
+    {code:'ID', name:'อินโดนีเซีย', en:'indonesia bali', flag:'🇮🇩', cur:'IDR', icon:'🏝️', bg:'#eef1ee'},
+    {code:'TH', name:'ไทย', en:'thailand', flag:'🇹🇭', cur:'THB', icon:'🛺', bg:'#eef1e6'},
+  ];
+  MEMBER_COLORS = ['#c26b4f','#4f6d8c','#7d5c8c','#a5713f','#6d8c4f','#8c6d4f','#4c6138'];
+
+  state = {
+    screen:'login', loggedIn:false, section:'eat', tripId:'t1', expenseId:null, tab:'expenses',
+    profile:{ name:'ปุ๊', fullName:'Pu Chaidee', email:'pu.chaidee@gmail.com', country:'TH', currency:'THB' },
+    profileCountryQuery:'',
+    meId:'m1', copied:false, settled:{}, form:null,
+    eatMeId:'p1', eatBillId:'b1', eatForm:null, eatCopied:false, eatAssignMode:false, tripAssignMode:false,
+    trips:[
+      { id:'t1', name:'โตเกียว 2026', meta:'15–20 มี.ค. · 4 คน', currency:'JPY', currencies:['JPY','THB'], icon:'🗼', iconBg:'#e7eff0',
+        members:[
+          {id:'m1', name:'ปุ๊ (คุณ)', initial:'ปุ๊', color:'#4c6138', role:'เจ้าของทริป', status:'joined'},
+          {id:'m2', name:'แบงค์', initial:'B', color:'#c26b4f', role:'สมาชิก', status:'joined'},
+          {id:'m3', name:'มิ้นท์', initial:'M', color:'#4f6d8c', role:'สมาชิก', status:'joined'},
+          {id:'m4', name:'พลอย', initial:'พ', color:'#7d5c8c', role:'สมาชิก', status:'pending'},
+        ],
+        expenses:[
+          {id:'e1', title:'โรงแรม Shinjuku', icon:'🏨', amount:48000, currency:'JPY', paidBy:'m1', splitMode:'equal', participants:['m1','m2','m3','m4'], items:[]},
+          {id:'e2', title:'JR Pass 5 วัน', icon:'🚄', amount:29000, currency:'JPY', paidBy:'m3', splitMode:'equal', participants:['m1','m2','m3','m4'], items:[]},
+          {id:'e3', title:'Izakaya มื้อเย็น', icon:'🍶', amount:12800, currency:'JPY', paidBy:'m4', splitMode:'items', participants:['m1','m2','m3','m4'],
+            discountType:'percent', foodDiscountPct:'', foodDiscount:'', discountSplit:'proportional', serviceRate:'10', vatRate:'',
+            items:[
+              {id:'i1', name:'Yakitori เซ็ต', price:2800, claimedBy:['m2','m3'], alcohol:false},
+              {id:'i2', name:'Sashimi รวม', price:3200, claimedBy:['m1','m4'], alcohol:false},
+              {id:'i3', name:'Gyoza', price:1400, claimedBy:['m1','m2'], alcohol:false},
+              {id:'i4', name:'เบียร์ x4', price:2400, claimedBy:['m1','m2','m3','m4'], alcohol:true},
+              {id:'i5', name:'สาเก', price:2200, claimedBy:['m1','m4'], alcohol:true},
+              {id:'i6', name:'ข้าวปั้น', price:800, claimedBy:[], alcohol:false},
+            ]},
+          {id:'e4', title:'Uniqlo ช้อปปิ้ง', icon:'🛍️', amount:8500, currency:'JPY', paidBy:'m2', splitMode:'equal', participants:['m2'], items:[]},
+        ]},
+      { id:'t2', name:'เชียงใหม่ Weekend', meta:'8–10 ก.พ. · 3 คน', currency:'THB', currencies:['THB'], icon:'⛰️', iconBg:'#eef1e6',
+        members:[
+          {id:'m1', name:'ปุ๊ (คุณ)', initial:'ปุ๊', color:'#4c6138', role:'เจ้าของทริป', status:'joined'},
+          {id:'m2', name:'แบงค์', initial:'B', color:'#c26b4f', role:'สมาชิก', status:'joined'},
+          {id:'m3', name:'มิ้นท์', initial:'M', color:'#4f6d8c', role:'สมาชิก', status:'joined'},
+        ],
+        expenses:[
+          {id:'e1', title:'ที่พัก 2 คืน', icon:'🏡', amount:3600, currency:'THB', paidBy:'m1', splitMode:'equal', participants:['m1','m2','m3'], items:[]},
+          {id:'e2', title:'ข้าวซอยเจ๊', icon:'🍜', amount:420, currency:'THB', paidBy:'m2', splitMode:'equal', participants:['m1','m2','m3'], items:[]},
+        ]},
+    ],
+    eatBills:[
+      { id:'b1', name:'ส้มตำแซ่บ', icon:'🍗', currency:'THB', paidBy:'p1', foodDiscount:77, foodDiscountPct:'10', discountType:'percent', discountSplit:'proportional', serviceRate:10, vatRate:7,
+        members:[
+          {id:'p1', name:'คุณ', initial:'ค', color:'#4c6138', status:'joined'},
+          {id:'p2', name:'บอส', initial:'บ', color:'#c26b4f', status:'joined'},
+          {id:'p3', name:'เก่ง', initial:'ก', color:'#4f6d8c', status:'joined'},
+          {id:'p4', name:'ไอซ์', initial:'อ', color:'#7d5c8c', status:'pending'},
+        ],
+        items:[
+          {id:'x1', name:'ส้มตำปูปลาร้า', price:120, claimedBy:['p1','p2'], alcohol:false},
+          {id:'x2', name:'ไก่ย่าง', price:180, claimedBy:['p1','p2','p3','p4'], alcohol:false},
+          {id:'x3', name:'คอหมูย่าง', price:150, claimedBy:['p3','p4'], alcohol:false},
+          {id:'x4', name:'ข้าวเหนียว x4', price:40, claimedBy:['p1','p2','p3','p4'], alcohol:false},
+          {id:'x5', name:'ต้มแซ่บกระดูกอ่อน', price:220, claimedBy:['p2','p3'], alcohol:false},
+          {id:'x6', name:'น้ำเปล่า x4', price:60, claimedBy:[], alcohol:false},
+          {id:'x7', name:'เบียร์ช้าง x3', price:210, claimedBy:['p1','p2','p3'], alcohol:true},
+        ]},
+      { id:'b2', name:'Shabu บุฟเฟต์', icon:'🍲', currency:'THB', paidBy:'p2', foodDiscount:0, foodDiscountPct:'', discountType:'amount', discountSplit:'proportional', serviceRate:0, vatRate:7,
+        members:[
+          {id:'p1', name:'คุณ', initial:'ค', color:'#4c6138', status:'joined'},
+          {id:'p2', name:'บอส', initial:'บ', color:'#c26b4f', status:'joined'},
+          {id:'p3', name:'เก่ง', initial:'ก', color:'#4f6d8c', status:'joined'},
+        ],
+        items:[
+          {id:'y1', name:'บุฟเฟต์ 499 x3', price:1497, claimedBy:['p1','p2','p3'], alcohol:false},
+          {id:'y2', name:'ชานมไข่มุก', price:180, claimedBy:['p1','p3'], alcohol:false},
+          {id:'y3', name:'Topping เพิ่ม', price:120, claimedBy:['p2'], alcohol:false},
+          {id:'y4', name:'เบียร์สิงห์ x2', price:140, claimedBy:['p2'], alcohol:true},
+        ]},
+    ],
+  };
+
+  fmt(v, cur){ return this.SYM[cur] + Math.round(v).toLocaleString('en-US'); }
+  toBase(v, cur, base){ return v * this.RATE[cur] / this.RATE[base]; }
+  trip(){ return this.state.trips.find(t => t.id === this.state.tripId); }
+  bill(){ return this.state.eatBills.find(b => b.id === this.state.eatBillId) || this.state.eatBills[0]; }
+  mem(t, id){ return t.members.find(m => m.id === id); }
+  tripTotal(t){ return t.expenses.reduce((s,e)=> s + this.toBase(this.expNet(t,e), e.currency, t.currency), 0); }
+  billTotal(b){ return b.items.reduce((s,it)=> s + (parseFloat(it.price)||0), 0); }
+  foodSubtotal(items){ return (items||[]).filter(i=>!i.alcohol).reduce((s,i)=> s + (parseFloat(i.price)||0), 0); }
+  alcoholSubtotal(items){ return (items||[]).filter(i=>i.alcohol).reduce((s,i)=> s + (parseFloat(i.price)||0), 0); }
+  receiptDiscount(r){ const fs=this.foodSubtotal(r.items); const amt = (r.discountType==='percent') ? fs*((parseFloat(r.foodDiscountPct)||0)/100) : (parseFloat(r.foodDiscount)||0); return Math.min(Math.max(0,amt), fs); }
+  // per-person NET shares in the receipt's OWN currency. pool = fallback claim set + equal-discount denominator.
+  receiptCompute(r, pool){
+    const items=r.items||[]; const gross={}, food={}; pool.forEach(id=>{gross[id]=0;food[id]=0;});
+    items.forEach(it=>{ const cl=(it.claimedBy&&it.claimedBy.length)?it.claimedBy:pool; const p=parseFloat(it.price)||0; const per=p/cl.length;
+      cl.forEach(id=>{ if(gross[id]==null){gross[id]=0;food[id]=0;} gross[id]+=per; if(!it.alcohol) food[id]+=per; }); });
+    const foodSub=this.foodSubtotal(items), alcSub=this.alcoholSubtotal(items), disc=this.receiptDiscount(r);
+    const equalSplit = r.discountType!=='percent' && r.discountSplit==='equal';
+    const scRate=(parseFloat(r.serviceRate)||0)/100, vatRate=(parseFloat(r.vatRate)||0)/100;
+    const ids=Object.keys(gross), N=pool.length||1; const perNet={}; let discAgg=0,scAgg=0,vatAgg=0,netAgg=0;
+    ids.forEach(id=>{ const base=gross[id]||0, fb=food[id]||0;
+      let dp = equalSplit ? disc/N : (foodSub>0 ? fb/foodSub*disc : 0); dp=Math.min(dp,base);
+      const afterD=base-dp, scp=afterD*scRate, vtp=(afterD+scp)*vatRate, np=afterD+scp+vtp;
+      perNet[id]=np; discAgg+=dp; scAgg+=scp; vatAgg+=vtp; netAgg+=np; });
+    return {gross,food,perNet,foodSub,alcSub,disc:discAgg,service:scAgg,vat:vatAgg,net:netAgg,equalSplit,scRate,vatRate};
+  }
+  expIsItems(e){ return e.splitMode==='items' && e.items && e.items.length; }
+  expPool(t,e){ return (e.splitMode==='items') ? t.members.map(m=>m.id) : e.participants; }
+  expNet(t,e){ return this.expIsItems(e) ? this.receiptCompute(e, this.expPool(t,e)).net : (parseFloat(e.amount)||0); }
+  tripCurs(t){ return (t.currencies && t.currencies.length) ? t.currencies : [t.currency]; }
+
+  shares(t, e){
+    const out = {}; t.members.forEach(m => out[m.id] = 0);
+    if(this.expIsItems(e)){
+      const rc = this.receiptCompute(e, this.expPool(t,e));
+      Object.keys(rc.perNet).forEach(id => { if(out[id]!=null) out[id] += this.toBase(rc.perNet[id], e.currency, t.currency); });
+    } else {
+      const per = this.toBase(parseFloat(e.amount)||0, e.currency, t.currency) / e.participants.length;
+      e.participants.forEach(id => out[id] += per);
+    }
+    return out;
+  }
+  balances(t){
+    const net = {}; t.members.forEach(m => net[m.id] = 0);
+    t.expenses.forEach(e => {
+      const sh = this.shares(t, e); let tot=0;
+      t.members.forEach(m => { net[m.id] -= sh[m.id]; tot += sh[m.id]; });
+      net[e.paidBy] += tot;
+    });
+    return net;
+  }
+  transfers(t){
+    const net = this.balances(t);
+    const cred = [], deb = [];
+    Object.keys(net).forEach(id => { const v = Math.round(net[id]); if(v > 0) cred.push({id,v}); else if(v < 0) deb.push({id,v:-v}); });
+    cred.sort((a,b)=>b.v-a.v); deb.sort((a,b)=>b.v-a.v);
+    const res = []; let i=0, j=0;
+    while(i < deb.length && j < cred.length){
+      const amt = Math.min(deb[i].v, cred[j].v);
+      res.push({from:deb[i].id, to:cred[j].id, amount:amt});
+      deb[i].v -= amt; cred[j].v -= amt;
+      if(deb[i].v === 0) i++; if(cred[j].v === 0) j++;
+    }
+    return res;
+  }
+
+  avStyle(color, size){ const s = size||34; return `width:${s}px;height:${s}px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:${s>30?13:11}px;font-weight:600;flex:none`; }
+  stackAv(color){ return `width:28px;height:28px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;border:2px solid #fff;margin-right:-8px`; }
+  chip(active){ return `display:flex;align-items:center;gap:7px;border-radius:999px;padding:8px 13px;font-size:13.5px;font-weight:600;border:1.5px solid ${active?'#4c6138':'#e7e4dc'};background:${active?'#eef1e6':'#fff'};color:${active?'#3a4b2b':'#57544c'}`; }
+  chipDot(color){ return `width:20px;height:20px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700`; }
+  curChip(active){ return `padding:6px 8px;border-radius:8px;font-size:11.5px;font-weight:600;border:1.5px solid ${active?'#4c6138':'#e7e4dc'};background:${active?'#eef1e6':'#fff'};color:${active?'#3a4b2b':'#97938a'}`; }
+  togGl(on){ return `font-size:12px;font-weight:600;padding:6px 13px;border-radius:999px;border:1.5px solid ${on?'#4c6138':'#d6d2c8'};background:${on?'#eef1e6':'#fff'};color:${on?'#3a4b2b':'#97938a'}`; }
+  segMini(on){ return `font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:8px;${on?'background:#1d1c19;color:#f4f2ec':'background:transparent;color:#97938a'}`; }
+  navItem(on){ return `display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:13px;font-size:15px;font-weight:600;color:${on?'#f4f2ec':'#57544c'};background:${on?'#1d1c19':'transparent'}`; }
+  breakdownVM(rc, r, cur, h){
+    const isPct = r.discountType==='percent';
+    return { curSym:this.SYM[cur],
+      foodLabel:this.fmt(rc.foodSub, cur), hasAlc:rc.alcSub>0.5, alcLabel:this.fmt(rc.alcSub, cur),
+      isPercent:isPct, isAmount:!isPct, discPct:r.foodDiscountPct?String(r.foodDiscountPct):'', discAmt:r.foodDiscount?String(r.foodDiscount):'',
+      discLabel:'-'+this.fmt(rc.disc, cur), hasDisc:rc.disc>0.5, netLabel:this.fmt(rc.net, cur),
+      typePctStyle:this.segMini(isPct), typeAmtStyle:this.segMini(!isPct),
+      splitPropStyle:this.togGl(!rc.equalSplit), splitEqualStyle:this.togGl(rc.equalSplit),
+      serviceOn:rc.scRate>0, serviceLabel:'+'+this.fmt(rc.service, cur), serviceRate:r.serviceRate?String(r.serviceRate):'',
+      vatOn:rc.vatRate>0, vatLabel:'+'+this.fmt(rc.vat, cur), vatRate:r.vatRate?String(r.vatRate):'',
+      onDiscPct:h.onDiscPct, onDiscAmt:h.onDiscAmt, onTypePct:h.onTypePct, onTypeAmt:h.onTypeAmt,
+      onSplitProp:h.onSplitProp, onSplitEqual:h.onSplitEqual, onService:h.onService, onVat:h.onVat };
+  }
+
+  // navigation
+  openTrip = (id) => this.setState({screen:'trip', tripId:id, tab:'expenses', confirmDelete:false});
+  backHome = () => this.setState({screen:'dashboard', confirmDelete:false});
+  backTrip = () => this.setState({screen:'trip'});
+  backEat = () => this.setState({screen:'eatHome'});
+  setTab = (tab) => this.setState({tab});
+  openInvite = () => this.setState({screen:'invite'});
+  openSettings = () => this.setState({screen:'tripSettings', curMgmtExpand:false, confirmDelete:false});
+  goEat = () => this.setState({screen:'eatHome', section:'eat'});
+  goTrips = () => this.setState({screen:'dashboard', section:'trip'});
+  doLogin = () => this.setState({loggedIn:true, screen:'eatHome', section:'eat'});
+  logout = () => this.setState({loggedIn:false, screen:'login'});
+  openProfile = () => this.setState({screen:'profile', section:'profile', profileCountryQuery:''});
+  onProfileCountryQuery = (e) => this.setState({profileCountryQuery:e.target.value});
+  setProfileCountry = (code) => { const c=this.COUNTRIES.find(x=>x.code===code); this.setState({profile:{...this.state.profile, country:code, currency:c.cur}, profileCountryQuery:''}); };
+  setProfileCurrency = (cur) => this.setState({profile:{...this.state.profile, currency:cur}});
+
+  newTrip = () => this.setState({ screen:'tripCreate', tripForm:{ name:'', query:'', country:null, currencies:[] } });
+  setTripForm = (patch) => this.setState({ tripForm:{...this.state.tripForm, ...patch} });
+  onTripName = (e) => this.setTripForm({name:e.target.value});
+  onTripQuery = (e) => this.setTripForm({query:e.target.value});
+  pickCountry = (code) => { const c = this.COUNTRIES.find(x=>x.code===code); this.setTripForm({country:code, currencies:[c.cur], query:''}); };
+  clearCountry = () => this.setTripForm({country:null, currencies:[]});
+  toggleCreateCur = (cur) => { const f=this.state.tripForm; const c=this.COUNTRIES.find(x=>x.code===f.country); if(cur===c.cur) return; const cs=f.currencies.includes(cur)?f.currencies.filter(x=>x!==cur):[...f.currencies,cur]; this.setTripForm({currencies:cs}); };
+  saveTrip = () => {
+    const f = this.state.tripForm; const c = this.COUNTRIES.find(x=>x.code===f.country);
+    if(!c) return;
+    const id = 't'+Date.now(); const name = f.name.trim() || ('ทริป'+c.name);
+    const currencies = [c.cur, ...f.currencies.filter(x=>x!==c.cur)];
+    const nt = { id, name, meta:c.flag+' '+c.name+' · 1 คน', currency:c.cur, currencies, icon:c.icon, iconBg:c.bg,
+      members:[{id:'m1', name:'ปุ๊ (คุณ)', initial:'ปุ๊', color:'#4c6138', role:'เจ้าของทริป', status:'joined'}], expenses:[] };
+    this.setState({ trips:[...this.state.trips, nt], screen:'trip', tripId:id, tab:'expenses' });
+  };
+  askDeleteTrip = () => this.setState({confirmDelete:true});
+  addTripCur = (code) => { const t=this.trip(); const cur=this.tripCurs(t); if(cur.includes(code)) return; const trips=this.state.trips.map(tr=>tr.id!==t.id?tr:{...tr, currencies:[...cur, code]}); this.setState({trips, curExpand:false, curMgmtExpand:false}); };
+  removeTripCur = (code) => { const t=this.trip(); const cur=this.tripCurs(t); if(cur.length<=1) return; const next=cur.filter(c=>c!==code); const trips=this.state.trips.map(tr=>tr.id!==t.id?tr:{...tr, currencies:next, currency: tr.currency===code?next[0]:tr.currency}); this.setState({trips}); };
+  toggleCurMgmt = () => this.setState({curMgmtExpand:!this.state.curMgmtExpand});
+  addCurToExpense = (code) => { this.addTripCur(code); this.pickCur(code); };
+  toggleCurExpand = () => this.setState({curExpand:!this.state.curExpand});
+  cancelDeleteTrip = () => this.setState({confirmDelete:false});
+  doDeleteTrip = () => { const trips = this.state.trips.filter(tr=>tr.id!==this.state.tripId); this.setState({ trips, confirmDelete:false, screen:'dashboard', tripId: trips[0]?trips[0].id:null }); };
+
+  openAdd = () => {
+    const t = this.trip();
+    this.setState({ screen:'add', form:{ title:'', amount:'', currency:t.currency, paidBy:this.state.meId, splitMode:'equal', participants:t.members.map(m=>m.id), items:[{id:'n1',name:'',price:'',alcohol:false},{id:'n2',name:'',price:'',alcohol:false}] } });
+  };
+  setForm = (patch) => this.setState({ form:{...this.state.form, ...patch} });
+  onTitle = (e) => this.setForm({title:e.target.value});
+  onAmount = (e) => this.setForm({amount:e.target.value.replace(/[^0-9.]/g,'')});
+  pickCur = (c) => this.setForm({currency:c});
+  pickPayer = (id) => this.setForm({paidBy:id});
+  togglePart = (id) => { const p = this.state.form.participants; this.setForm({participants: p.includes(id) ? p.filter(x=>x!==id) : [...p, id]}); };
+  setMode = (m) => this.setForm({splitMode:m});
+  addItem = () => this.setForm({items:[...this.state.form.items, {id:'n'+Date.now(), name:'', price:'', alcohol:false}]});
+  setItem = (idx, key, val) => { const items = this.state.form.items.map((it,i)=> i===idx ? {...it,[key]: key==='price'? val.replace(/[^0-9.]/g,''):val}:it); this.setForm({items}); };
+  toggleFormItemAlcohol = (idx) => { const items = this.state.form.items.map((it,i)=> i===idx ? {...it, alcohol:!it.alcohol} : it); this.setForm({items}); };
+  removeItem = (idx) => this.setForm({items: this.state.form.items.filter((_,i)=>i!==idx)});
+
+  saveExpense = () => {
+    const f = this.state.form; const t = this.trip();
+    const validItems = f.items.filter(it=>it.name.trim() && parseFloat(it.price)>0);
+    if(!f.title.trim()) return;
+    if(f.splitMode==='items' ? validItems.length===0 : !(parseFloat(f.amount)>0)) return;
+    const icons = ['🍽️','🚕','🎟️','☕','🛍️','🏨','🍜']; const icon = icons[t.expenses.length % icons.length];
+    const items = f.splitMode==='items' ? f.items.filter(it=>it.name.trim() && parseFloat(it.price)>0).map((it,i)=>({id:'i'+i, name:it.name, price:parseFloat(it.price), claimedBy:[], alcohol:!!it.alcohol})) : [];
+    const amount = f.splitMode==='items' ? items.reduce((s,it)=>s+it.price,0) : parseFloat(f.amount);
+    const exp = { id:'e'+Date.now(), title:f.title.trim(), icon, amount, currency:f.currency, paidBy:f.paidBy, splitMode:f.splitMode, participants:f.participants.length?f.participants:t.members.map(m=>m.id), items,
+      discountType:'percent', foodDiscountPct:'', foodDiscount:'', discountSplit:'proportional', serviceRate:'', vatRate:'' };
+    const trips = this.state.trips.map(tr => tr.id===t.id ? {...tr, expenses:[exp, ...tr.expenses]} : tr);
+    this.setState({ trips, screen: exp.splitMode==='items'?'split':'trip', expenseId:exp.id, tab:'expenses', _splitKind:'trip' });
+  };
+
+  openExpense = (id) => this.setState({screen:'split', expenseId:id, _splitKind:'trip'});
+  setMe = (id) => this.setState({meId:id});
+  toggleClaim = (itemId) => {
+    const t = this.trip(); const me = this.state.meId;
+    const trips = this.state.trips.map(tr => tr.id!==t.id ? tr : {...tr, expenses: tr.expenses.map(e => e.id!==this.state.expenseId ? e : {...e, items: e.items.map(it => it.id!==itemId ? it : {...it, claimedBy: it.claimedBy.includes(me) ? it.claimedBy.filter(x=>x!==me) : [...it.claimedBy, me]})})});
+    this.setState({trips});
+  };
+  setTripAssignMode = (on) => this.setState({tripAssignMode:on});
+  assignTripMember = (itemId, memberId) => {
+    const t = this.trip();
+    const trips = this.state.trips.map(tr => tr.id!==t.id ? tr : {...tr, expenses: tr.expenses.map(e => e.id!==this.state.expenseId ? e : {...e, items: e.items.map(it => it.id!==itemId ? it : {...it, claimedBy: it.claimedBy.includes(memberId) ? it.claimedBy.filter(x=>x!==memberId) : [...it.claimedBy, memberId]})})});
+    this.setState({trips});
+  };
+  patchExpense = (patch) => { const t = this.trip(); const trips = this.state.trips.map(tr => tr.id!==t.id ? tr : {...tr, expenses: tr.expenses.map(e => e.id!==this.state.expenseId ? e : {...e, ...patch})}); this.setState({trips}); };
+  setExpDiscount = (e) => this.patchExpense({foodDiscount:e.target.value.replace(/[^0-9.]/g,'')});
+  setExpDiscountPct = (e) => this.patchExpense({foodDiscountPct:e.target.value.replace(/[^0-9.]/g,'')});
+  setExpDiscType = (type) => this.patchExpense({discountType:type});
+  setExpDiscSplit = (mode) => this.patchExpense({discountSplit:mode});
+  setExpService = (e) => this.patchExpense({serviceRate:e.target.value.replace(/[^0-9.]/g,'')});
+  setExpVat = (e) => this.patchExpense({vatRate:e.target.value.replace(/[^0-9.]/g,'')});
+
+  // eat mode
+  openBill = (id) => this.setState({screen:'split', eatBillId:id, eatMeId:'p1', _splitKind:'eat'});
+  setEatMe = (id) => this.setState({eatMeId:id});
+  toggleEatClaim = (itemId) => {
+    const me = this.state.eatMeId;
+    const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, items: b.items.map(it => it.id!==itemId ? it : {...it, claimedBy: it.claimedBy.includes(me) ? it.claimedBy.filter(x=>x!==me) : [...it.claimedBy, me]})});
+    this.setState({eatBills});
+  };
+  setEatAssignMode = (on) => this.setState({eatAssignMode:on});
+  assignEatMember = (itemId, memberId) => {
+    const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, items: b.items.map(it => it.id!==itemId ? it : {...it, claimedBy: it.claimedBy.includes(memberId) ? it.claimedBy.filter(x=>x!==memberId) : [...it.claimedBy, memberId]})});
+    this.setState({eatBills});
+  };
+  openEatSummary = () => this.setState({screen:'eatSummary'});
+  backSplit = () => this.setState({screen:'split'});
+
+  newBill = () => this.setState({ screen:'eatCreate', eatForm:{ name:'', currency:'THB', paidBy:'p1', newName:'',
+    members:[{id:'p1', name:'คุณ', initial:'ค', color:'#4c6138'}],
+    items:[{id:'n1',name:'',price:'',alcohol:false},{id:'n2',name:'',price:'',alcohol:false}] } });
+  setEatForm = (patch) => this.setState({ eatForm:{...this.state.eatForm, ...patch} });
+  onBillName = (e) => this.setEatForm({name:e.target.value});
+  pickEatCur = (c) => this.setEatForm({currency:c});
+  onNewName = (e) => this.setEatForm({newName:e.target.value});
+  onNewNameKey = (e) => { if(e.key==='Enter') this.addMember(); };
+  addMember = () => { const f = this.state.eatForm; const nm = f.newName.trim(); if(!nm) return;
+    const id = 'p'+Date.now(); const color = this.MEMBER_COLORS[f.members.length % this.MEMBER_COLORS.length];
+    this.setEatForm({ members:[...f.members, {id, name:nm, initial:Array.from(nm)[0], color}], newName:'' }); };
+  removeMember = (id) => { const f = this.state.eatForm; if(f.members.length<=1) return;
+    const members = f.members.filter(m=>m.id!==id);
+    this.setEatForm({ members, paidBy: f.paidBy===id ? members[0].id : f.paidBy }); };
+  pickEatPayer = (id) => this.setEatForm({paidBy:id});
+  addEatItem = () => this.setEatForm({items:[...this.state.eatForm.items, {id:'n'+Date.now(), name:'', price:'', alcohol:false}]});
+  toggleFormAlcohol = (idx) => { const items = this.state.eatForm.items.map((it,i)=> i===idx ? {...it, alcohol:!it.alcohol} : it); this.setEatForm({items}); };
+  setBillDiscount = (e) => { const val = e.target.value.replace(/[^0-9.]/g,''); const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, foodDiscount: val}); this.setState({eatBills}); };
+  setBillDiscountPct = (e) => { const val = e.target.value.replace(/[^0-9.]/g,''); const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, foodDiscountPct: val}); this.setState({eatBills}); };
+  setDiscountType = (type) => { const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, discountType: type}); this.setState({eatBills}); };
+  setDiscountSplit = (mode) => { const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, discountSplit: mode}); this.setState({eatBills}); };
+  setBillService = (e) => { const val = e.target.value.replace(/[^0-9.]/g,''); const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, serviceRate: val}); this.setState({eatBills}); };
+  setBillVat = (e) => { const val = e.target.value.replace(/[^0-9.]/g,''); const eatBills = this.state.eatBills.map(b => b.id!==this.state.eatBillId ? b : {...b, vatRate: val}); this.setState({eatBills}); };
+  setEatItem = (idx, key, val) => { const items = this.state.eatForm.items.map((it,i)=> i===idx ? {...it,[key]: key==='price'? val.replace(/[^0-9.]/g,''):val}:it); this.setEatForm({items}); };
+  removeEatItem = (idx) => this.setEatForm({items: this.state.eatForm.items.filter((_,i)=>i!==idx)});
+  saveBill = () => {
+    const f = this.state.eatForm;
+    const items = f.items.filter(it=>it.name.trim() && parseFloat(it.price)>0).map((it,i)=>({id:'x'+i, name:it.name.trim(), price:parseFloat(it.price), claimedBy:[], alcohol:!!it.alcohol}));
+    if(!f.name.trim() || !items.length) return;
+    const id = 'b'+Date.now();
+    const bill = { id, name:f.name.trim(), icon:'🍽️', currency:f.currency, paidBy:f.paidBy,
+      members:f.members.map(m=>({...m, status: m.id==='p1'?'joined':'pending'})), items };
+    this.setState({ eatBills:[bill, ...this.state.eatBills], screen:'split', eatBillId:id, eatMeId:'p1', _splitKind:'eat' });
+  };
+
+  copyLink = () => {
+    try { navigator.clipboard.writeText('tripsplit.app/j/' + this.state.tripId + '-x9k2'); } catch(e){}
+    this.setState({copied:true}); clearTimeout(this._ct); this._ct = setTimeout(()=>this.setState({copied:false}), 1800);
+  };
+  copyEatLink = () => {
+    try { navigator.clipboard.writeText('tripsplit.app/eat/' + this.state.eatBillId); } catch(e){}
+    this.setState({eatCopied:true}); clearTimeout(this._ce); this._ce = setTimeout(()=>this.setState({eatCopied:false}), 1800);
+  };
+  toggleSettle = (key) => this.setState({settled:{...this.state.settled, [key]: !this.state.settled[key]}});
+
+  buildItemVM(it, meId, claimedBy, price, cur, onToggle, memberLookup, tagLabel){
+    const claimed = claimedBy && claimedBy.length;
+    const isMine = claimedBy.includes(meId);
+    const per = claimed ? price/claimedBy.length : 0;
+    return { name:it.name, alcTag: it.alcohol ? 'display:inline-block;margin-left:6px;font-size:10px;font-weight:600;padding:2px 7px;border-radius:999px;background:#efe4d6;color:#a5713f' : 'display:none', alcLabel: tagLabel||'แอลกอฮอล์', priceLabel:this.fmt(price, cur), onToggle, mine:isMine,
+      rowStyle:`width:100%;display:flex;align-items:center;gap:13px;background:${isMine?'#eef1e6':'#fff'};border:1.5px solid ${isMine?'#4c6138':'#e7e4dc'};border-radius:15px;padding:14px;margin-bottom:9px;transition:.12s`,
+      checkStyle:`width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;background:${isMine?'#4c6138':'#f4f2ec'};border:1.5px solid ${isMine?'#4c6138':'#d6d2c8'}`,
+      claimers: (claimed?claimedBy:[]).map(id=>{ const mm=memberLookup(id); return {initial:mm.initial, style:this.stackAv(mm.color)}; }),
+      claimText: claimed ? (claimedBy.length+' คน · คนละ '+this.fmt(per,cur)) : 'ยังไม่มีคนเลือก',
+      claimTextStyle:`font-size:11.5px;margin-left:${claimed?'12px':'0'};color:${claimed?'#97938a':'#c26b4f'};font-weight:${claimed?'400':'600'}`,
+      perLabel: isMine?'คุณจ่าย '+this.fmt(per,cur):'', perStyle:'font-size:11px;color:#4c6138;font-weight:600;margin-top:2px'+(isMine?'':';display:none'),
+      per, isMine, claimed };
+  }
+
+  renderVals(){
+    const S = this.state, screen = S.screen;
+    const v = { isEatHome:screen==='eatHome', isDashboard:screen==='dashboard', isTrip:screen==='trip',
+      isAdd:screen==='add', isSplit:screen==='split', isInvite:screen==='invite',
+      isEatCreate:screen==='eatCreate', isEatSummary:screen==='eatSummary', isTripCreate:screen==='tripCreate', isTripSettings:screen==='tripSettings',
+      isLogin:screen==='login', isProfile:screen==='profile',
+      onNewTrip:this.newTrip, onNewBill:this.newBill, onBackHome:this.backHome, onBackTrip:this.backTrip,
+      onBackEat:this.backEat, onOpenInvite:this.openInvite, onAddExpense:this.openAdd,
+      onGoEat:this.goEat, onGoTrips:this.goTrips, onCopy:this.copyLink, onCopyEat:this.copyEatLink,
+      onLogin:this.doLogin, onLogout:this.logout, onOpenProfile:this.openProfile, onBackFromProfile:this.goEat };
+
+    v.loggedIn = S.loggedIn;
+    v.navEat = ['eatHome','eatCreate','eatSummary'].includes(screen) || (screen==='split' && S._splitKind==='eat');
+    v.navTrip = ['dashboard','trip','tripCreate','tripSettings','add','invite'].includes(screen) || (screen==='split' && S._splitKind!=='eat');
+    v.showAside = S.loggedIn && screen!=='login';
+    v.profileInitial = S.profile.name; v.profileName = S.profile.fullName; v.profileEmail = S.profile.email;
+    v.colMode = (screen==='eatHome'||screen==='dashboard'||screen==='trip') ? 'ts-wide' : 'ts-narrow';
+    v.wrapPad = v.showAside ? 'ts-hasaside' : '';
+    v.asideEatStyle = this.navItem(v.navEat);
+    v.asideTripStyle = this.navItem(v.navTrip);
+    v.asideProfileStyle = this.navItem(v.isProfile);
+
+    const eatContext = (screen==='split' && S.eatBillId && !this.isTripSplit());
+    // distinguish trip split vs eat split: trip split uses expenseId set by openExpense; eat split by openBill.
+    // simplest: track via a flag on state — use lastSplitKind
+    v.isEatSplit = screen==='split' && S._splitKind==='eat';
+    v.isTrip = screen==='trip';
+    v.showSplit = screen==='split';
+    v.showTabBar = screen==='eatHome' || screen==='dashboard';
+
+    const tabBase = 'flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0';
+    v.tabEatStyle = tabBase + (screen==='eatHome' ? ';color:#c26b4f' : ';color:#b8b3a8');
+    v.tabTripStyle = tabBase + (screen==='dashboard' ? ';color:#4c6138' : ';color:#b8b3a8');
+
+    // ---- eat home ----
+    if(v.isEatHome){
+      v.eat = { bills: S.eatBills.map(b => {
+        const total = this.billTotal(b);
+        const payer = this.mem(b, b.paidBy);
+        const claimers = new Set(); b.items.forEach(it => it.claimedBy.forEach(id => claimers.add(id)));
+        const done = claimers.size, all = b.members.length;
+        return { name:b.name, icon:b.icon, meta:all+' คน · '+(payer?payer.name:'')+' จ่าย', totalLabel:this.fmt(total, b.currency), onOpen:()=>this.openBill(b.id),
+          iconStyle:'width:46px;height:46px;border-radius:14px;background:#faf1eb;display:flex;align-items:center;justify-content:center;font-size:23px;flex:none',
+          avatars:b.members.slice(0,4).map(m=>({initial:m.initial, style:this.stackAv(m.color)})),
+          statusLabel: done>=all ? 'เลือกครบแล้ว' : done+'/'+all+' คนเลือกแล้ว',
+          statusStyle:`font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:${done>=all?'#eef1e6':'#faf0e9'};color:${done>=all?'#3a4b2b':'#c26b4f'}` };
+      }) };
+    }
+
+    // ---- dashboard ----
+    if(v.isDashboard){
+      let owed = 0;
+      const trips = S.trips.map(t => {
+        const total = this.tripTotal(t);
+        const bal = this.balances(t); owed += Math.max(0, Math.round(bal[S.meId]||0)) * (t.currency==='JPY'?0.24:1);
+        const joined = t.members.filter(m=>m.status==='joined').length;
+        const pending = t.members.length - joined;
+        return { id:t.id, name:t.name, meta:t.meta, icon:t.icon, totalLabel:this.fmt(total, t.currency), onOpen:()=>this.openTrip(t.id),
+          iconStyle:`width:46px;height:46px;border-radius:14px;background:${t.iconBg};display:flex;align-items:center;justify-content:center;font-size:23px;flex:none`,
+          avatars:t.members.slice(0,4).map(m=>({initial:m.initial, style:this.stackAv(m.color)})),
+          statusLabel: pending? pending+' คนยังไม่เข้าร่วม' : joined+' คนพร้อม',
+          statusStyle:`font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:${pending?'#faf0e9':'#eef1e6'};color:${pending?'#c26b4f':'#3a4b2b'}` };
+      });
+      v.dash = { tripCount:S.trips.length, owedLabel:'฿'+Math.round(owed).toLocaleString('en-US'), trips };
+    }
+
+    // ---- trip context ----
+    const t = this.trip();
+    if(t && (v.isTrip || v.isInvite || v.isTripSettings)){
+      const bal = this.balances(t), total = this.tripTotal(t), meNet = Math.round(bal[S.meId]||0);
+      if(v.isTrip){
+        v.trip = { name:t.name, meta:t.meta, totalLabel:this.fmt(total, t.currency),
+          youLabel: meNet>=0?'คุณต้องได้คืน':'คุณต้องจ่าย', youAmount:this.fmt(Math.abs(meNet), t.currency),
+          onDelete:this.askDeleteTrip, onSettings:this.openSettings };
+        v.confirmDelete = !!S.confirmDelete; v.onCancelDelete = this.cancelDeleteTrip; v.onConfirmDelete = this.doDeleteTrip;
+        v.tabIsExpenses = S.tab==='expenses'; v.tabIsBalances = S.tab==='balances'; v.tabIsMembers = S.tab==='members';
+        const tb='flex:1;border-radius:11px;padding:10px;font-size:13.5px;font-weight:600';
+        v.tabExpStyle = tb + (v.tabIsExpenses?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c;border:1px solid #e7e4dc');
+        v.tabBalStyle = tb + (v.tabIsBalances?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c;border:1px solid #e7e4dc');
+        v.tabMemStyle = tb + (v.tabIsMembers?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c;border:1px solid #e7e4dc');
+        v.onTabExpenses=()=>this.setTab('expenses'); v.onTabBalances=()=>this.setTab('balances'); v.onTabMembers=()=>this.setTab('members');
+        v.expenseList = t.expenses.map(e => { const payer = this.mem(t, e.paidBy); const net = this.expNet(t,e); const base = this.toBase(net, e.currency, t.currency); const isItems = e.splitMode==='items';
+          return { id:e.id, title:e.title, icon:e.icon, onOpen:()=>this.openExpense(e.id),
+            iconStyle:'width:44px;height:44px;border-radius:13px;background:#faf9f5;border:1px solid #eceae3;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none',
+            payerLabel:(payer?payer.name:'')+' จ่าย', badge:isItems?'แยกรายการ':'หารเท่ากัน', badgeStyle:`font-weight:600;color:${isItems?'#c26b4f':'#4c6138'}`,
+            amountLabel:this.fmt(net, e.currency), origLabel:e.currency!==t.currency?'≈ '+this.fmt(base, t.currency):'',
+            origStyle:'font-size:11px;color:#97938a;margin-top:2px'+(e.currency!==t.currency?'':';display:none') }; });
+        v.noExpenses = t.expenses.length===0;
+        v.balanceList = t.members.map(m => { const n = Math.round(bal[m.id]||0);
+          return { initial:m.initial, name:m.name, avStyle:this.avStyle(m.color), amtLabel:(n>0?'+':n<0?'-':'')+this.fmt(Math.abs(n), t.currency),
+            amtStyle:`font-size:14.5px;font-weight:700;color:${n>0?'#4c6138':n<0?'#c26b4f':'#97938a'}` }; });
+        const trs = this.transfers(t);
+        v.transferList = trs.map(tr => { const from=this.mem(t,tr.from), to=this.mem(t,tr.to); const key=tr.from+'>'+tr.to; const done=!!S.settled[key];
+          return { fromInit:from.initial, toInit:to.initial, fromStyle:this.avStyle(from.color), toStyle:this.avStyle(to.color),
+            amtLabel:this.fmt(tr.amount, t.currency), desc:from.name+' → '+to.name,
+            amtStyle:`font-size:15px;font-weight:700;color:${done?'#97938a':'#1d1c19'}`+(done?';text-decoration:line-through':''),
+            wrapStyle:`display:flex;align-items:center;gap:9px;background:#fff;border:1px solid #e7e4dc;border-radius:14px;padding:12px 14px;margin-bottom:9px${done?';opacity:.6':''}`,
+            onSettle:()=>this.toggleSettle(key), btnLabel:done?'✓':'จบ',
+            btnStyle:`flex:none;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;${done?'background:#eef1e6;color:#3a4b2b':'background:#1d1c19;color:#f4f2ec'}` }; });
+        v.allSettled = trs.length===0 || trs.every(tr=>S.settled[tr.from+'>'+tr.to]);
+        v.memberList = t.members.map(m => ({ initial:m.initial, name:m.name, role:m.role, avStyle:this.avStyle(m.color, 38),
+          status:m.status==='joined'?'เข้าร่วมแล้ว':'รอตอบรับ',
+          badgeStyle:`font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:${m.status==='joined'?'#eef1e6':'#faf0e9'};color:${m.status==='joined'?'#3a4b2b':'#c26b4f'}` }));
+      }
+      if(v.isInvite){
+        v.invite = { link:'tripsplit.app/j/'+t.id+'-x9k2', count:t.members.length, copyLabel:S.copied?'คัดลอกแล้ว ✓':'คัดลอก',
+          copyStyle:`flex:none;padding:13px 18px;border-radius:12px;font-size:13.5px;font-weight:600;${S.copied?'background:#eef1e6;color:#3a4b2b':'background:#f4f2ec;color:#1d1c19'}`,
+          members:t.members.map(m => ({ initial:m.initial, name:m.name, role:m.role, avStyle:this.avStyle(m.color,38),
+            status:m.status==='joined'?'เข้าร่วมแล้ว':'รอตอบรับ',
+            badgeStyle:`font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:${m.status==='joined'?'#eef1e6':'#faf0e9'};color:${m.status==='joined'?'#3a4b2b':'#c26b4f'}` })) }; }
+      if(v.isTripSettings){
+        v.settings = { name:t.name, onDelete:this.askDeleteTrip };
+        v.confirmDelete = !!S.confirmDelete; v.onCancelDelete = this.cancelDeleteTrip; v.onConfirmDelete = this.doDeleteTrip;
+        const tc = this.tripCurs(t); const canRemove = tc.length>1;
+        v.curMgmt = { chips: tc.map(c => ({ label:c, primary:c===t.currency, sub:c===t.currency?'หลัก':'',
+            subStyle:'font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:999px;background:#4c6138;color:#fff'+(c===t.currency?'':';display:none'),
+            wrapStyle:'display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1.5px solid #e7e4dc;background:#fff;font-size:13.5px;font-weight:600;color:#3a4b2b',
+            onRemove:()=>this.removeTripCur(c), rmStyle:'width:18px;height:18px;border-radius:50%;background:#f0ede6;color:#97938a;font-size:13px;display:flex;align-items:center;justify-content:center;line-height:1'+(canRemove?'':';display:none') })),
+          expand:!!S.curMgmtExpand, onToggle:this.toggleCurMgmt,
+          addChips: Object.keys(this.RATE).filter(c=>!tc.includes(c)).map(c => ({ label:c, onPick:()=>this.addTripCur(c), style:this.curChip(false) })),
+          hasAdd: Object.keys(this.RATE).some(c=>!tc.includes(c)) };
+      }
+    }
+
+    // ---- split (trip OR eat) ----
+    if(v.showSplit){
+      if(S._splitKind==='eat'){
+        const b = this.bill(); const me = this.mem(b, S.eatMeId) || b.members[0]; const payer = this.mem(b, b.paidBy); const assign = S.eatAssignMode;
+        const pool = b.members.map(m=>m.id); const rc = this.receiptCompute(b, pool);
+        v.split = { title:b.name, meta:this.fmt(this.billTotal(b),b.currency)+' · '+payer.name+' จ่ายไปก่อน', isItems:true, isEqual:false, meName:me.name, isEat:true, hasModes:true, showBreakdown:false, itemNoun:'เมนู', takeVerb:'กิน', assignNote:'เลือกได้เลยว่าแต่ละเมนูใครหารบ้าง — แตะชื่อคนใต้เมนูเพื่อเพิ่ม/เอาออก', onBack:this.backEat, onSummary:this.openEatSummary,
+          assignMode:assign, selfMode:!assign, onModeSelf:()=>this.setEatAssignMode(false), onModeOwner:()=>this.setEatAssignMode(true) };
+        const seg='flex:1;border-radius:10px;padding:9px;font-size:13px;font-weight:600';
+        v.split.segSelfStyle = seg + (!assign?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c');
+        v.split.segOwnerStyle = seg + (assign?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c');
+        v.split.whoChips = b.members.map(m => ({ initial:m.initial, name:m.name, onPick:()=>this.setEatMe(m.id), style:this.chip(m.id===S.eatMeId), dot:this.chipDot(m.color) }));
+        let unassigned=0, assignedGross=0, assignedCount=0;
+        v.split.items = b.items.map(it => { const vm = this.buildItemVM(it, S.eatMeId, it.claimedBy, parseFloat(it.price)||0, b.currency, ()=>this.toggleEatClaim(it.id), (id)=>this.mem(b,id));
+          vm.assignMode=assign; vm.selfMode=!assign;
+          vm.assignNoteStyle = vm.claimed ? 'color:#97938a' : 'color:#c26b4f;font-weight:600';
+          vm.people = b.members.map(m => ({ initial:m.initial, name:m.name, dot:this.chipDot(m.color), style:this.chip(it.claimedBy.includes(m.id)), onToggle:()=>this.assignEatMember(it.id, m.id) }));
+          if(!vm.claimed) unassigned+=parseFloat(it.price)||0;
+          if(vm.claimed){ assignedGross+=parseFloat(it.price)||0; assignedCount++; } return vm; });
+        if(assign){ v.split.footLabel='แบ่งแล้ว '+assignedCount+'/'+b.items.length+' รายการ'; v.split.footAmount=this.fmt(assignedGross, b.currency); }
+        else { v.split.footLabel='ยอดของ '+me.name; v.split.footAmount=this.fmt(rc.perNet[S.eatMeId]||0, b.currency); }
+        v.split.hasUnassigned=unassigned>0.5; v.split.unassignedLabel=this.fmt(unassigned, b.currency);
+      } else if(t){
+        const e = t.expenses.find(x=>x.id===S.expenseId) || t.expenses[0]; const payer = this.mem(t, e.paidBy);
+        const isItems = this.expIsItems(e); const assign = isItems && S.tripAssignMode;
+        v.split = { title:e.title, meta:this.fmt(this.expNet(t,e),e.currency)+' · '+(payer?payer.name:'')+' จ่าย', isItems, isEqual:!isItems, isEat:false, hasModes:isItems, showBreakdown:isItems, itemNoun:'รายการ', takeVerb:'รับ', assignNote:'เลือกได้เลยว่าแต่ละรายการใครหารบ้าง — แตะชื่อคนใต้รายการเพื่อเพิ่ม/เอาออก', onBack:this.backTrip,
+          assignMode:assign, selfMode:!assign, onModeSelf:()=>this.setTripAssignMode(false), onModeOwner:()=>this.setTripAssignMode(true) };
+        const seg='flex:1;border-radius:10px;padding:9px;font-size:13px;font-weight:600';
+        v.split.segSelfStyle = seg + (!assign?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c');
+        v.split.segOwnerStyle = seg + (assign?';background:#1d1c19;color:#f4f2ec':';background:#fff;color:#57544c');
+        const me = this.mem(t, S.meId) || t.members[0]; v.split.meName = me.name;
+        v.split.whoChips = t.members.map(m => ({ initial:m.initial, name:m.name, onPick:()=>this.setMe(m.id), style:this.chip(m.id===S.meId), dot:this.chipDot(m.color) }));
+        if(isItems){
+          const pool = this.expPool(t,e); const rc = this.receiptCompute(e, pool);
+          let unassigned=0, assignedGross=0, assignedCount=0;
+          v.split.items = e.items.map(it => { const vm = this.buildItemVM(it, S.meId, it.claimedBy, parseFloat(it.price)||0, e.currency, ()=>this.toggleClaim(it.id), (id)=>this.mem(t,id), 'ไม่รวมส่วนลด');
+            vm.assignMode=assign; vm.selfMode=!assign;
+            vm.assignNoteStyle = vm.claimed ? 'color:#97938a' : 'color:#c26b4f;font-weight:600';
+            vm.people = t.members.map(m => ({ initial:m.initial, name:m.name, dot:this.chipDot(m.color), style:this.chip(it.claimedBy.includes(m.id)), onToggle:()=>this.assignTripMember(it.id, m.id) }));
+            if(!vm.claimed) unassigned+=parseFloat(it.price)||0;
+            if(vm.claimed){ assignedGross+=parseFloat(it.price)||0; assignedCount++; } return vm; });
+          v.split.bd = this.breakdownVM(rc, e, e.currency, { onDiscPct:this.setExpDiscountPct, onDiscAmt:this.setExpDiscount, onTypePct:()=>this.setExpDiscType('percent'), onTypeAmt:()=>this.setExpDiscType('amount'), onSplitProp:()=>this.setExpDiscSplit('proportional'), onSplitEqual:()=>this.setExpDiscSplit('equal'), onService:this.setExpService, onVat:this.setExpVat });
+          if(assign){ v.split.footLabel='แบ่งแล้ว '+assignedCount+'/'+e.items.length+' รายการ'; v.split.footAmount=this.fmt(assignedGross, e.currency); }
+          else { v.split.footLabel='ยอดของ '+me.name; v.split.footAmount=this.fmt(rc.perNet[S.meId]||0, e.currency); }
+          v.split.hasUnassigned=unassigned>0.5; v.split.unassignedLabel=this.fmt(unassigned, e.currency);
+        } else {
+          const sh = this.shares(t, e);
+          v.split.equalRows = e.participants.map(id => { const m=this.mem(t,id); return { initial:m.initial, name:m.name, avStyle:this.avStyle(m.color), amtLabel:this.fmt(sh[id], t.currency) }; });
+          v.split.footLabel='หารกัน '+e.participants.length+' คน'; v.split.footAmount=this.fmt(this.toBase(parseFloat(e.amount)||0,e.currency,t.currency)/e.participants.length, t.currency); v.split.hasUnassigned=false;
+        }
+      }
+    }
+
+    // ---- eat summary ----
+    if(v.isEatSummary){
+      const b = this.bill(); const payer = this.mem(b, b.paidBy); const pool = b.members.map(m=>m.id);
+      const rc = this.receiptCompute(b, pool);
+      const bd = this.breakdownVM(rc, b, b.currency, { onDiscPct:this.setBillDiscountPct, onDiscAmt:this.setBillDiscount, onTypePct:()=>this.setDiscountType('percent'), onTypeAmt:()=>this.setDiscountType('amount'), onSplitProp:()=>this.setDiscountSplit('proportional'), onSplitEqual:()=>this.setDiscountSplit('equal'), onService:this.setBillService, onVat:this.setBillVat });
+      const collect = b.members.filter(m=>m.id!==b.paidBy).reduce((s,m)=>s+(rc.perNet[m.id]||0),0);
+      v.esum = Object.assign({ title:b.name, total:this.fmt(rc.net, b.currency), payerName:payer.name, payerInit:payer.initial, payerAv:this.avStyle(payer.color,36),
+        collectLabel:'+'+this.fmt(collect, b.currency),
+        rows: b.members.filter(m=>m.id!==b.paidBy).map(m => { const claimed=new Set(); b.items.forEach(it=>{ if(it.claimedBy.includes(m.id)) claimed.add(it.id); });
+          return { initial:m.initial, name:m.name, avStyle:this.avStyle(m.color,38), amtLabel:this.fmt(rc.perNet[m.id]||0, b.currency),
+            sub: m.status==='joined'?claimed.size+' เมนู':'ยังไม่ได้เลือกเมนู', subStyle:`font-size:12px;color:${m.status==='joined'?'#97938a':'#c26b4f'}` }; }),
+        link:'tripsplit.app/eat/'+b.id, copyLabel:S.eatCopied?'คัดลอกแล้ว ✓':'คัดลอก',
+        copyStyle:`flex:none;padding:13px 18px;border-radius:12px;font-size:13.5px;font-weight:600;${S.eatCopied?'background:#eef1e6;color:#3a4b2b':'background:#1d1c19;color:#f4f2ec'}`,
+        onBack:this.backSplit }, bd);
+    }
+
+    // ---- add expense ----
+    if(v.isAdd && S.form && t){
+      const f = S.form; const amt = parseFloat(f.amount)||0;
+      v.form = { title:f.title, amount:f.amount, items:f.items.map((it,idx)=>({ name:it.name, price:it.price,
+        onName:(e)=>this.setItem(idx,'name',e.target.value), onPrice:(e)=>this.setItem(idx,'price',e.target.value), onRemove:()=>this.removeItem(idx), onAlcohol:()=>this.toggleFormItemAlcohol(idx),
+        alcStyle:`width:36px;height:38px;border-radius:9px;font-size:16px;flex:none;border:1.5px solid ${it.alcohol?'#a5713f':'#e7e4dc'};background:${it.alcohol?'#efe4d6':'#faf9f5'}`+(it.alcohol?'':';filter:grayscale(1);opacity:.45') })) };
+      v.form.showConv = f.currency !== t.currency && amt>0; v.form.convLabel = this.fmt(this.toBase(amt, f.currency, t.currency), t.currency);
+      v.curChips = this.tripCurs(t).map(c => ({ label:c, onPick:()=>this.pickCur(c), style:this.curChip(c===f.currency) }));
+      v.curExpand = !!S.curExpand; v.onToggleCurExpand = this.toggleCurExpand;
+      v.curAddChips = Object.keys(this.RATE).filter(c=>!this.tripCurs(t).includes(c)).map(c => ({ label:c, onPick:()=>this.addCurToExpense(c), style:this.curChip(false) }));
+      v.hasCurToAdd = v.curAddChips.length>0;
+      v.payerChips = t.members.map(m => ({ initial:m.initial, name:m.name, onPick:()=>this.pickPayer(m.id), style:this.chip(m.id===f.paidBy), dot:this.chipDot(m.color) }));
+      v.modeIsEqual = f.splitMode==='equal'; v.modeIsItems = f.splitMode==='items';
+      v.onModeEqual=()=>this.setMode('equal'); v.onModeItems=()=>this.setMode('items');
+      const mb='flex:1;text-align:left;border-radius:13px;padding:13px';
+      v.modeEqualStyle = mb + (v.modeIsEqual?';background:#eef1e6;border:1.5px solid #4c6138;color:#3a4b2b':';background:#faf9f5;border:1.5px solid #e7e4dc;color:#57544c');
+      v.modeItemsStyle = mb + (v.modeIsItems?';background:#eef1e6;border:1.5px solid #4c6138;color:#3a4b2b':';background:#faf9f5;border:1.5px solid #e7e4dc;color:#57544c');
+      v.partChips = t.members.map(m => ({ initial:m.initial, name:m.name, onToggle:()=>this.togglePart(m.id), style:this.chip(f.participants.includes(m.id)), dot:this.chipDot(m.color) }));
+      v.form.hasSplitPreview = amt>0 && f.participants.length>0;
+      v.form.perHead = this.fmt(this.toBase(amt,f.currency,t.currency)/Math.max(1,f.participants.length), t.currency); v.form.partCount = f.participants.length;
+      v.onTitle=this.onTitle; v.onAmount=this.onAmount; v.onAddItem=this.addItem; v.onSaveExpense=this.saveExpense;
+      const canSave = f.title.trim() && (f.splitMode==='items' ? f.items.some(it=>it.name.trim() && parseFloat(it.price)>0) : amt>0);
+      v.saveBtnStyle = `position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:20;width:calc(100% - 32px);max-width:420px;border-radius:16px;padding:16px;font-size:15.5px;font-weight:600;box-shadow:0 8px 24px rgba(29,28,25,.22);${canSave?'background:#4c6138;color:#f4f2ec':'background:#d6d2c8;color:#fff;pointer-events:none'}`;
+    }
+
+    // ---- eat create ----
+    if(v.isEatCreate && S.eatForm){
+      const f = S.eatForm; const total = this.billTotal({items:f.items});
+      v.ef = { name:f.name, newName:f.newName,
+        curChips: this.CURS.map(c => ({ label:c, onPick:()=>this.pickEatCur(c), style:this.curChip(c===f.currency) })),
+        members: f.members.map(m => ({ initial:m.initial, name:m.name, dot:this.chipDot(m.color), removable:m.id!=='p1', onRemove:()=>this.removeMember(m.id) })),
+        payerChips: f.members.map(m => ({ initial:m.initial, name:m.name, onPick:()=>this.pickEatPayer(m.id), style:this.chip(m.id===f.paidBy), dot:this.chipDot(m.color) })),
+        items: f.items.map((it,idx)=>({ name:it.name, price:it.price, onName:(e)=>this.setEatItem(idx,'name',e.target.value), onPrice:(e)=>this.setEatItem(idx,'price',e.target.value), onRemove:()=>this.removeEatItem(idx), onAlcohol:()=>this.toggleFormAlcohol(idx), alcStyle:`width:36px;height:38px;border-radius:9px;font-size:16px;flex:none;border:1.5px solid ${it.alcohol?'#a5713f':'#e7e4dc'};background:${it.alcohol?'#efe4d6':'#faf9f5'}`+(it.alcohol?'':';filter:grayscale(1);opacity:.45') })),
+        hasTotal: total>0, totalLabel:this.fmt(total, f.currency) };
+      v.onBillName=this.onBillName; v.onNewName=this.onNewName; v.onNewNameKey=this.onNewNameKey; v.onAddMember=this.addMember; v.onAddEatItem=this.addEatItem; v.onSaveBill=this.saveBill;
+      const canSaveBill = f.name.trim() && f.items.some(it=>it.name.trim() && parseFloat(it.price)>0);
+      v.saveBillStyle = `position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:20;width:calc(100% - 32px);max-width:420px;border-radius:16px;padding:16px;font-size:15.5px;font-weight:600;box-shadow:0 8px 24px rgba(194,107,79,.28);${canSaveBill?'background:#c26b4f;color:#fdf6f1':'background:#d6d2c8;color:#fff;pointer-events:none'}`;
+    }
+
+    // ---- trip create ----
+    if(v.isTripCreate && S.tripForm){
+      const f = S.tripForm; const q = (f.query||'').trim().toLowerCase(); const home = S.profile.country;
+      const sel = f.country ? this.COUNTRIES.find(c=>c.code===f.country) : null;
+      const matches = this.COUNTRIES.filter(c => !q || c.name.toLowerCase().includes(q) || c.en.includes(q))
+        .sort((a,b)=> (b.code===home?1:0)-(a.code===home?1:0));
+      v.tf = { name:f.name, query:f.query, hasCountry:!!sel, noCountry:!sel,
+        results: matches.map(c => ({ flag:c.flag, name:c.name, cur:c.cur, onPick:()=>this.pickCountry(c.code),
+          homeTag: c.code===home?'ที่อยู่ของคุณ':'', homeStyle:'font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#eef1e6;color:#4c6138'+(c.code===home?'':';display:none'),
+          rowStyle:'width:100%;display:flex;align-items:center;gap:10px;padding:12px 6px;border-bottom:1px solid #f2efe8;text-align:left',
+          curTag:'font-size:11.5px;font-weight:600;color:#97938a' })),
+        noResults: matches.length===0 };
+      if(sel){
+        const cand = [sel.cur, ...this.CURS.filter(c=>c!==sel.cur)];
+        v.tf.selFlag = sel.flag; v.tf.selName = sel.name;
+        v.tf.curChips = cand.map(c => { const on=f.currencies.includes(c); const primary=c===sel.cur;
+          return { label:c, sub: primary?'หลัก':'', onPick:()=>this.toggleCreateCur(c),
+            style:`display:flex;align-items:center;gap:5px;padding:8px 13px;border-radius:999px;font-size:13.5px;font-weight:600;border:1.5px solid ${on?'#4c6138':'#e7e4dc'};background:${on?'#eef1e6':'#fff'};color:${on?'#3a4b2b':'#97938a'}`+(primary?';opacity:1':''),
+            subStyle:'font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#4c6138;color:#fff'+(primary?'':';display:none') }; });
+        v.tf.curNote = 'เลือกได้หลายสกุลถ้าทริปนี้ใช้หลายเงิน · '+sel.flag+' '+sel.cur+' เป็นสกุลหลัก · เพิ่ม/ลดได้ทีหลัง';
+      }
+      v.tf.onQuery = this.onTripQuery; v.tf.onClearCountry = this.clearCountry;
+      v.onTripName = this.onTripName; v.onTripQuery = this.onTripQuery; v.onClearCountry = this.clearCountry; v.onSaveTrip = this.saveTrip;
+      v.saveTripStyle = `position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:20;width:calc(100% - 32px);max-width:420px;border-radius:16px;padding:16px;font-size:15.5px;font-weight:600;box-shadow:0 8px 24px rgba(76,97,56,.28);${sel?'background:#4c6138;color:#f4f2ec':'background:#d6d2c8;color:#fff;pointer-events:none'}`;
+    }
+
+    // ---- profile ----
+    if(v.isProfile){
+      const p = S.profile; const c = this.COUNTRIES.find(x=>x.code===p.country) || this.COUNTRIES[0];
+      const q = (S.profileCountryQuery||'').trim().toLowerCase();
+      const matches = this.COUNTRIES.filter(x=>!q || x.name.toLowerCase().includes(q) || x.en.includes(q));
+      const cand = [c.cur, ...this.CURS.filter(x=>x!==c.cur)];
+      v.pf = { name:p.fullName, email:p.email, initial:p.name, countryLabel:c.flag+' '+c.name, curLabel:p.currency,
+        query:S.profileCountryQuery, onQuery:this.onProfileCountryQuery, onLogout:this.logout,
+        results: matches.map(x=>{ const on=x.code===p.country; return { flag:x.flag, name:x.name, cur:x.cur, onPick:()=>this.setProfileCountry(x.code),
+          rowStyle:`width:100%;display:flex;align-items:center;gap:10px;padding:11px 8px;border-radius:11px;text-align:left;background:${on?'#eef1e6':'transparent'}`,
+          checkStyle:'font-size:13px;font-weight:700;color:#4c6138'+(on?'':';display:none'),
+          curTag:'font-size:11.5px;font-weight:600;color:#97938a' }; }),
+        curChips: cand.map(x=>({ label:x, onPick:()=>this.setProfileCurrency(x), style:this.curChip(x===p.currency) })) };
+    }
+
+    return v;
+  }
+  isTripSplit(){ return this.state._splitKind!=='eat'; }
+}
+</script>
+</body>
+</html>

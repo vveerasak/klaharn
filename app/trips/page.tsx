@@ -1,0 +1,64 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { Eyebrow } from "@/components/ui/primitives";
+import { Fab } from "@/components/ui/Fab";
+import { TripCard } from "@/components/trips/TripCard";
+import { balances } from "@/lib/split";
+import { fmt, toBase } from "@/lib/currency";
+import { CURRENT_USER_ID } from "@/lib/constants";
+import { useTripsStore } from "@/stores/tripsStore";
+import { useSessionStore } from "@/stores/sessionStore";
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const trips = useTripsStore((s) => s.trips);
+  const profile = useSessionStore((s) => s.profile);
+
+  const owed = trips.reduce((sum, t) => {
+    const net = Math.round(balances(t)[CURRENT_USER_ID] ?? 0);
+    return sum + toBase(Math.max(0, net), t.currency, "THB");
+  }, 0);
+
+  return (
+    <div className="animate-fade-in-fast pb-[150px]">
+      <header className="bg-green text-panel pt-[56px] px-[22px] pb-[18px] dt:pt-9 dt:px-[34px] dt:pb-[22px]">
+        <div className="flex items-center justify-between">
+          <div>
+            <Eyebrow className="opacity-70">Trips · ทริป</Eyebrow>
+            <div className="text-[26px] font-bold mt-1">ทริปของคุณ</div>
+          </div>
+          <button
+            type="button"
+            aria-label="โปรไฟล์"
+            onClick={() => router.push("/profile")}
+            className="w-11 h-11 rounded-full bg-white/[0.16] flex items-center justify-center font-bold text-[15px]"
+          >
+            {profile.name}
+          </button>
+        </div>
+        <div className="flex gap-5 mt-5">
+          <div>
+            <div className="text-[22px] font-bold">{trips.length}</div>
+            <div className="text-[12px] opacity-[0.72]">ทริปทั้งหมด</div>
+          </div>
+          <div className="w-px bg-white/20" />
+          <div>
+            <div className="text-[22px] font-bold">{fmt(owed, "THB")}</div>
+            <div className="text-[12px] opacity-[0.72]">คุณต้องได้คืน</div>
+          </div>
+        </div>
+      </header>
+
+      <div className="px-4 dt:px-7 pt-[18px]">
+        <div className="dt:grid dt:grid-cols-2 dt:gap-[14px] dt:items-start">
+          {trips.map((t) => (
+            <TripCard key={t.id} trip={t} onOpen={() => router.push(`/trips/${t.id}`)} />
+          ))}
+        </div>
+      </div>
+
+      <Fab label="สร้างทริปใหม่" variant="dark" onClick={() => router.push("/trips/new")} />
+    </div>
+  );
+}
