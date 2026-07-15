@@ -11,6 +11,17 @@ export default function EatHomePage() {
   const router = useRouter();
   const bills = useEatStore((s) => s.eatBills);
   const profile = useSessionStore((s) => s.profile);
+  const eatJoinedAs = useSessionStore((s) => s.eatJoinedAs);
+
+  // A bill joined as a guest whose member was later removed disappears — the
+  // stale eatJoinedAs no longer resolves to a member.
+  const visible = bills.filter(
+    (b) => !eatJoinedAs[b.id] || b.members.some((m) => m.id === eatJoinedAs[b.id]),
+  );
+
+  // Split by whether THIS browser joined the bill as a guest (per-browser).
+  const owned = visible.filter((b) => !eatJoinedAs[b.id]);
+  const invited = visible.filter((b) => eatJoinedAs[b.id]);
 
   return (
     <div className="animate-fade-in-fast pb-[150px]">
@@ -35,12 +46,35 @@ export default function EatHomePage() {
       </header>
 
       <div className="px-4 dt:px-7 pt-[18px]">
-        <SectionLabel className="mx-0.5 mb-3">บิลล่าสุด</SectionLabel>
-        <div className="dt:grid dt:grid-cols-2 dt:gap-[14px] dt:items-start">
-          {bills.map((b) => (
-            <BillCard key={b.id} bill={b} onOpen={() => router.push(`/eat/${b.id}`)} />
-          ))}
-        </div>
+        <SectionLabel className="mx-0.5 mb-3">บิลของคุณ</SectionLabel>
+        {owned.length ? (
+          <div className="dt:grid dt:grid-cols-2 dt:gap-[14px] dt:items-start">
+            {owned.map((b) => (
+              <BillCard key={b.id} bill={b} onOpen={() => router.push(`/eat/${b.id}`)} />
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-8 px-5 bg-card border border-line rounded-[16px] text-muted mb-2">
+            <div className="text-[14px] font-semibold text-secondary">ยังไม่มีบิลที่คุณสร้าง</div>
+            <div className="text-[12.5px] mt-1">กดปุ่มด้านล่างเพื่อหารบิลใหม่</div>
+          </div>
+        )}
+
+        {invited.length ? (
+          <>
+            <SectionLabel className="mx-0.5 mb-3 mt-7">บิลที่เพื่อนชวนมาหาร</SectionLabel>
+            <div className="dt:grid dt:grid-cols-2 dt:gap-[14px] dt:items-start">
+              {invited.map((b) => (
+                <BillCard
+                  key={b.id}
+                  bill={b}
+                  actor={eatJoinedAs[b.id]}
+                  onOpen={() => router.push(`/eat/${b.id}`)}
+                />
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
 
       <Fab label="หารบิลใหม่" variant="eat" onClick={() => router.push("/eat/new")} />

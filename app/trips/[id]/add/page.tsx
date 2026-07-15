@@ -1,53 +1,78 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { BackHeader } from "@/components/ui/BackHeader";
 import { Card, Chip, CurChip, FieldLabel } from "@/components/ui/primitives";
 import { ItemsEditor, type ItemDraft } from "@/components/ui/ItemsEditor";
 import { SaveButton } from "@/components/ui/SaveButton";
 import { cn } from "@/lib/cn";
-import { ALL_CURRENCIES, fmt, toBase } from "@/lib/currency";
-import { tripCurs } from "@/lib/split";
+import { ALL_CURRENCIES, fmt, rateOn } from "@/lib/currency";
+import { effMe, tripCurs } from "@/lib/split";
 import { uid } from "@/lib/id";
-import { CURRENT_USER_ID } from "@/lib/constants";
-import type { CurrencyCode, Expense, SplitMode } from "@/lib/types";
+import type { CurrencyCode, Expense, Item, SplitMode, Trip } from "@/lib/types";
 import { useTripsStore } from "@/stores/tripsStore";
+import { useSessionStore } from "@/stores/sessionStore";
 
 const ICONS = ["🍽️", "🚕", "🎟️", "☕", "🛍️", "🏨", "🍜"];
+const TODAY = new Date().toISOString().slice(0, 10);
+const rateLabel = (r: number) => Number(r.toFixed(r < 1 ? 4 : 2)).toLocaleString("en-US");
 
 export default function AddExpensePage() {
   const router = useRouter();
   const tripId = String(useParams().id);
+  const editId = useSearchParams().get("edit");
   const trip = useTripsStore((s) => s.trips.find((t) => t.id === tripId));
-  const addExpense = useTripsStore((s) => s.addExpense);
-  const addCurrency = useTripsStore((s) => s.addCurrency);
-
-  // The shell gates rendering until the store is hydrated, so `trip` is
-  // available at first render — initialize form state directly from it.
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>(() => trip?.currency ?? "THB");
-  const [paidBy, setPaidBy] = useState(CURRENT_USER_ID);
-  const [splitMode, setSplitMode] = useState<SplitMode>("equal");
-  const [participants, setParticipants] = useState<string[]>(
-    () => trip?.members.map((m) => m.id) ?? [],
-  );
-  const [items, setItems] = useState<ItemDraft[]>([
-    { id: "n1", name: "", price: "", alcohol: false },
-    { id: "n2", name: "", price: "", alcohol: false },
-  ]);
-  const [curExpand, setCurExpand] = useState(false);
+  const hydrated = useTripsStore((s) => s.hydrated);
 
   useEffect(() => {
-    if (!trip) router.replace("/trips");
-  }, [trip, router]);
+    if (hydrated && !trip) router.replace("/trips");
+  }, [hydrated, trip, router]);
 
   if (!trip) return null;
+  const editing = editId ? trip.expenses.find((e) => e.id === editId) : undefined;
+  // Key on the edit target so the form re-inits if the trip loads after mount.
+  return <AddExpenseForm key={editId ?? "new"} trip={trip} editing={editing} />;
+}
+
+function AddExpenseForm({ trip, editing }: { trip: Trip; editing?: Expense }) {
+  const router = useRouter();
+  const addExpense = useTripsStore((s) => s.addExpense);
+  const editExpense = useTripsStore((s) => s.editExpense);
+  const addCurrency = useTripsStore((s) => s.addCurrency);
+  const joinedAs = useSessionStore((s) => s.joinedAs);
+  const homeCur = useSessionStore((s) => s.profile.currency);
+
+  const [title, setTitle] = useState(editing?.title ?? "");
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
+  const [currency, setCurrency] = useState<CurrencyCode>(editing?.currency ?? trip.currency);
+  const [paidBy, setPaidBy] = useState(editing?.paidBy ?? effMe(trip, joinedAs));
+  const [splitMode, setSplitMode] = useState<SplitMode>(editing?.splitMode ?? "equal");
+  const [participants, setParticipants] = useState<string[]>(
+    editing?.participants ?? trip.members.map((m) => m.id),
+  );
+  const [date, setDate] = useState(editing?.date ?? TODAY);
+  const [rateMode, setRateMode] = useState<"auto" | "manual">(editing?.manualRate ? "manual" : "auto");
+  const [manualRate, setManualRate] = useState(editing?.manualRate ?? "");
+  const [items, setItems] = useState<ItemDraft[]>(
+    editing?.items?.length
+      ? editing.items.map((it) => ({ id: it.id, name: it.name, price: String(it.price), alcohol: it.alcohol }))
+      : [
+          { id: "n1", name: "", price: "", alcohol: false },
+          { id: "n2", name: "", price: "", alcohol: false },
+        ],
+  );
+  const [curExpand, setCurExpand] = useState(false);
 
   const amt = parseFloat(amount) || 0;
   const curs = tripCurs(trip);
   const addable = ALL_CURRENCIES.filter((c) => !curs.includes(c));
+  const showFx = currency !== homeCur;
+  const autoRate = rateOn(currency, date) / rateOn(homeCur, date);
+  const mr = parseFloat(manualRate) || 0;
+  const homeRate = showFx ? (rateMode === "manual" && mr > 0 ? mr : autoRate) : 1;
+  const convHome = amt * homeRate;
+  const primRate = currency === trip.currency ? 1 : rateOn(currency, date) / rateOn(trip.currency, date);
 
   const toggleItemName = (idx: number, val: string) =>
     setItems((its) => its.map((it, i) => (i === idx ? { ...it, name: val } : it)));
@@ -57,12 +82,11 @@ export default function AddExpensePage() {
     setItems((its) => its.map((it, i) => (i === idx ? { ...it, alcohol: !it.alcohol } : it)));
   const removeItem = (idx: number) => setItems((its) => its.filter((_, i) => i !== idx));
   const addItem = () => setItems((its) => [...its, { id: uid("n"), name: "", price: "", alcohol: false }]);
-
   const togglePart = (id: string) =>
     setParticipants((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const addCurToExpense = (c: CurrencyCode) => {
-    addCurrency(trip.id, c);
+    void addCurrency(trip.id, c);
     setCurrency(c);
     setCurExpand(false);
   };
@@ -72,22 +96,20 @@ export default function AddExpensePage() {
 
   const save = () => {
     if (!canSave) return;
-    const icon = ICONS[trip.expenses.length % ICONS.length];
-    const savedItems =
+    const icon = editing?.icon ?? ICONS[trip.expenses.length % ICONS.length];
+    const savedItems: Item[] =
       splitMode === "items"
         ? validItems.map((it, i) => ({
-            id: `i${i}`,
+            id: editing?.items?.[i]?.id ?? `i${i}`,
             name: it.name.trim(),
             price: parseFloat(it.price),
-            claimedBy: [],
+            claimedBy: editing?.items?.[i]?.claimedBy ?? [],
             alcohol: it.alcohol,
           }))
         : [];
-    const finalAmount =
-      splitMode === "items" ? savedItems.reduce((s, it) => s + it.price, 0) : amt;
-    const id = uid("e");
-    const exp: Expense = {
-      id,
+    const finalAmount = splitMode === "items" ? savedItems.reduce((s, it) => s + it.price, 0) : amt;
+    const manual = showFx && rateMode === "manual" && mr > 0 ? manualRate.trim() : undefined;
+    const base: Omit<Expense, "id"> = {
       title: title.trim(),
       icon,
       amount: finalAmount,
@@ -96,30 +118,46 @@ export default function AddExpensePage() {
       splitMode,
       participants: participants.length ? participants : trip.members.map((m) => m.id),
       items: savedItems,
-      discountType: "percent",
-      foodDiscountPct: "",
-      foodDiscount: "",
-      discountSplit: "proportional",
-      serviceRate: "",
-      vatRate: "",
+      date,
+      manualRate: manual,
+      discountType: editing?.discountType ?? "percent",
+      foodDiscountPct: editing?.foodDiscountPct ?? "",
+      foodDiscount: editing?.foodDiscount ?? "",
+      discountSplit: editing?.discountSplit ?? "proportional",
+      serviceRate: editing?.serviceRate ?? "",
+      vatRate: editing?.vatRate ?? "",
     };
-    addExpense(trip.id, exp);
-    router.push(splitMode === "items" ? `/trips/${trip.id}/split/${id}` : `/trips/${trip.id}`);
+    const dest = (id: string) =>
+      splitMode === "items" ? `/trips/${trip.id}/split/${id}` : `/trips/${trip.id}`;
+    if (editing) {
+      void editExpense(trip.id, editing.id, base);
+      router.push(dest(editing.id));
+    } else {
+      void addExpense(trip.id, { id: uid("e"), ...base });
+      router.push(`/trips/${trip.id}`);
+    }
   };
 
-  const perHead = fmt(toBase(amt, currency, trip.currency) / Math.max(1, participants.length), trip.currency);
+  const perHead = fmt((amt * primRate) / Math.max(1, participants.length), trip.currency);
   const modeBtn = (active: boolean) =>
     cn(
       "flex-1 text-left rounded-[13px] p-[13px] border-[1.5px]",
       active ? "bg-green-tint border-green text-green-dark" : "bg-inset border-line text-secondary",
     );
+  const fxBtn = (active: boolean) =>
+    cn(
+      "flex-1 rounded-[11px] py-2 text-[13px] font-semibold border-[1.5px]",
+      active ? "bg-green-tint border-green text-green-dark" : "bg-inset border-line text-secondary",
+    );
 
   return (
     <div className="animate-fade-in min-h-screen bg-panel pb-24">
-      <BackHeader title="เพิ่มค่าใช้จ่าย" onBack={() => router.push(`/trips/${trip.id}`)} />
+      <BackHeader
+        title={editing ? "แก้ไขค่าใช้จ่าย" : "เพิ่มค่าใช้จ่าย"}
+        onBack={() => router.push(`/trips/${trip.id}`)}
+      />
 
       <div className="px-4 dt:px-7 pt-1.5">
-        {/* Title + amount + currency */}
         <Card className="p-[18px] mb-3.5">
           <FieldLabel>รายการ</FieldLabel>
           <input
@@ -167,14 +205,63 @@ export default function AddExpensePage() {
               </div>
             </div>
           ) : null}
-          {currency !== trip.currency && amt > 0 ? (
+          {showFx && amt > 0 ? (
             <div className="text-[12px] text-muted mt-2.5">
-              ≈ {fmt(toBase(amt, currency, trip.currency), trip.currency)} (สกุลหลักของทริป)
+              ≈ {fmt(convHome, homeCur)} (สกุลของคุณ)
             </div>
           ) : null}
         </Card>
 
-        {/* Payer */}
+        <Card className="p-[18px] mb-3.5">
+          <FieldLabel>วันที่</FieldLabel>
+          <input
+            type="date"
+            value={date}
+            max={TODAY}
+            onChange={(e) => setDate(e.target.value)}
+            className="w-full text-[15px] font-medium border-b-2 border-line-underline pb-2 bg-transparent"
+          />
+        </Card>
+
+        {showFx ? (
+          <Card className="p-[18px] mb-3.5">
+            <FieldLabel>อัตราแลกเปลี่ยน → {homeCur}</FieldLabel>
+            <div className="flex gap-2 mb-3">
+              <button type="button" onClick={() => setRateMode("auto")} className={fxBtn(rateMode === "auto")}>
+                ใช้เรทของวันนั้น
+              </button>
+              <button type="button" onClick={() => setRateMode("manual")} className={fxBtn(rateMode === "manual")}>
+                ใส่เรทเอง
+              </button>
+            </div>
+            {rateMode === "auto" ? (
+              <div>
+                <div className="inline-block px-3 py-1.5 rounded-[10px] bg-inset text-[13px] font-semibold text-ink">
+                  1 {currency} ≈ {rateLabel(autoRate)} {homeCur}
+                </div>
+                <div className="text-[11.5px] text-muted mt-2">ใช้เรทตลาดของวันที่เลือก — เลือกย้อนหลังได้</div>
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center gap-2 text-[15px] font-semibold">
+                  <span>1 {currency} =</span>
+                  <input
+                    value={manualRate}
+                    onChange={(e) => setManualRate(e.target.value.replace(/[^0-9.]/g, ""))}
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-24 border-b-2 border-line-underline pb-1 bg-transparent text-center"
+                  />
+                  <span>{homeCur}</span>
+                </div>
+                <div className="text-[11.5px] text-muted mt-2">
+                  ใช้ตอนแลกเงินเก็บไว้ล่วงหน้า — ไม่ใช่เรทตัดจริงของวันนั้น
+                </div>
+              </div>
+            )}
+          </Card>
+        ) : null}
+
         <Card className="p-[18px] mb-3.5">
           <FieldLabel>ใครจ่าย</FieldLabel>
           <div className="flex flex-wrap gap-2">
@@ -191,7 +278,6 @@ export default function AddExpensePage() {
           </div>
         </Card>
 
-        {/* Split mode */}
         <Card className="p-[18px] mb-3.5">
           <FieldLabel>วิธีหาร</FieldLabel>
           <div className="flex gap-2 mb-3.5">
@@ -247,7 +333,12 @@ export default function AddExpensePage() {
         </Card>
       </div>
 
-      <SaveButton label="บันทึกค่าใช้จ่าย" onClick={save} disabled={!canSave} variant="green" />
+      <SaveButton
+        label={editing ? "บันทึกการแก้ไข" : "บันทึกค่าใช้จ่าย"}
+        onClick={save}
+        disabled={!canSave}
+        variant="green"
+      />
     </div>
   );
 }

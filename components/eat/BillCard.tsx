@@ -5,14 +5,33 @@ import { billTotal } from "@/lib/split";
 import { fmt } from "@/lib/currency";
 import { AvatarStack, StatusPill } from "@/components/ui/primitives";
 
-export function BillCard({ bill, onOpen }: { bill: Bill; onOpen: () => void }) {
+export function BillCard({
+  bill,
+  actor,
+  onOpen,
+}: {
+  bill: Bill;
+  /** The acting viewer (owner or invited guest). Defaults to the owner view. */
+  actor?: string;
+  onOpen: () => void;
+}) {
   const total = billTotal(bill.items);
   const payer = bill.members.find((m) => m.id === bill.paidBy);
+  const ownerId = bill.owner ?? bill.paidBy;
+  const ownerMember = bill.members.find((m) => m.id === ownerId);
   const claimers = new Set<string>();
   bill.items.forEach((it) => it.claimedBy.forEach((id) => claimers.add(id)));
   const done = claimers.size;
   const all = bill.members.length;
   const complete = done >= all;
+
+  const isInvitee = !!actor && actor !== ownerId;
+  const mine = !actor || actor === ownerId;
+  const meClaimed = !!actor && bill.items.some((it) => it.claimedBy.includes(actor));
+
+  const pill = isInvitee
+    ? { tone: meClaimed ? ("joined" as const) : ("pending" as const), label: meClaimed ? "คุณเลือกแล้ว" : "ยังไม่ได้เลือกเมนู" }
+    : { tone: complete ? ("joined" as const) : ("pending" as const), label: complete ? "เลือกครบแล้ว" : `${done}/${all} คนเลือกแล้ว` };
 
   return (
     <button
@@ -27,7 +46,7 @@ export function BillCard({ bill, onOpen }: { bill: Bill; onOpen: () => void }) {
         <div className="flex-1 min-w-0">
           <div className="text-[16px] font-semibold truncate">{bill.name}</div>
           <div className="text-[12.5px] text-muted mt-0.5">
-            {all} คน · {payer?.name} จ่าย
+            {mine ? "บิลของคุณ" : `โดย ${ownerMember?.name ?? "?"}`} · {all} คน · {payer?.name} จ่าย
           </div>
         </div>
         <div className="text-right shrink-0">
@@ -37,9 +56,7 @@ export function BillCard({ bill, onOpen }: { bill: Bill; onOpen: () => void }) {
       </div>
       <div className="flex items-center justify-between mt-[13px] pt-[13px] border-t border-divider">
         <AvatarStack members={bill.members.slice(0, 4)} />
-        <StatusPill tone={complete ? "joined" : "pending"}>
-          {complete ? "เลือกครบแล้ว" : `${done}/${all} คนเลือกแล้ว`}
-        </StatusPill>
+        <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
       </div>
     </button>
   );

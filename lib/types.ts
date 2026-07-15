@@ -24,6 +24,8 @@ export interface Member {
   color: string;
   role?: string;
   status: MemberStatus;
+  /** True when this member is linked to the current signed-in profile. */
+  isMe?: boolean;
 }
 
 export interface Item {
@@ -33,6 +35,8 @@ export interface Item {
   claimedBy: string[];
   /** Excluded from percentage discount (alcohol / cigarettes / etc.) */
   alcohol: boolean;
+  /** Member id who self-added this item on the split screen ("ฉันสั่งเอง"). */
+  addedBy?: string;
 }
 
 export type DiscountType = "percent" | "amount";
@@ -64,6 +68,22 @@ export interface Expense extends Receipt {
   paidBy: string;
   splitMode: SplitMode;
   participants: string[];
+  /** Calendar date `YYYY-MM-DD` the expense occurred (backdatable). */
+  date?: string;
+  /** Manual FX rate (trip base per 1 unit of `currency`); auto rate-of-day if unset. */
+  manualRate?: string;
+}
+
+/** A recorded repayment (debtor → creditor). `amount` is in the trip base currency. */
+export interface Payment {
+  id: string;
+  from: string;
+  to: string;
+  amount: number;
+  /** Currency actually paid + the raw amount in it (may differ from base). */
+  cur: CurrencyCode;
+  raw: number;
+  note?: string;
 }
 
 export interface Trip {
@@ -76,6 +96,8 @@ export interface Trip {
   iconBg: string;
   members: Member[];
   expenses: Expense[];
+  /** Repayment ledger; balances are computed net of these. */
+  payments?: Payment[];
 }
 
 export interface Bill extends Receipt {
@@ -84,6 +106,8 @@ export interface Bill extends Receipt {
   icon: string;
   currency: CurrencyCode;
   paidBy: string;
+  /** Bill creator (may differ from payer). Defaults to paidBy when unset. */
+  owner?: string;
   members: Member[];
 }
 

@@ -45,6 +45,49 @@ export const settlements = pgTable(
   ],
 );
 
+/**
+ * Repayment ledger — one row per recorded payback (full or partial). Replaces
+ * the settle toggle as the source of truth for who has paid whom: `balances`
+ * subtracts these from the computed transfers. `amount_minor` is in the trip's
+ * BASE currency; `raw_amount_minor`/`currency_code` record what was actually
+ * handed over (may be a foreign currency), with `fx_rate_scaled` the snapshot
+ * rate used to convert it so the recorded base amount never drifts.
+ */
+export const settlementPayments = pgTable(
+  "settlement_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    fromMemberId: uuid("from_member_id")
+      .notNull()
+      .references(() => tripMembers.id, { onDelete: "cascade" }),
+    toMemberId: uuid("to_member_id")
+      .notNull()
+      .references(() => tripMembers.id, { onDelete: "cascade" }),
+    /** Amount in the trip base currency (what reduces the outstanding balance). */
+    amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
+    /** Currency actually paid in + the raw amount in that currency (for display). */
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+    rawAmountMinor: bigint("raw_amount_minor", { mode: "bigint" }).notNull(),
+    /** THB per 1 major of `currency_code` × 1e9 at time of payment (snapshot). */
+    fxRateScaled: bigint("fx_rate_scaled", { mode: "bigint" }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("settlement_payments_distinct", sql`${t.fromMemberId} <> ${t.toMemberId}`),
+    check("settlement_payments_amount_nonneg", sql`${t.amountMinor} >= 0`),
+    check("settlement_payments_raw_nonneg", sql`${t.rawAmountMinor} >= 0`),
+    check("settlement_payments_fx_pos", sql`${t.fxRateScaled} is null or ${t.fxRateScaled} > 0`),
+    index("settlement_payments_trip_idx").on(t.tripId),
+    index("settlement_payments_pair_idx").on(t.tripId, t.fromMemberId, t.toMemberId),
+  ],
+);
+
 /** Shareable invite link — trip XOR bill. A bill "share slug" is a bill-scoped invite. */
 export const invites = pgTable(
   "invites",

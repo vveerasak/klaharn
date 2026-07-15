@@ -1,60 +1,50 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
-import { cn } from "@/lib/cn";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { useMounted } from "@/lib/useMounted";
+import { useTripsStore } from "@/stores/tripsStore";
+import { useEatStore } from "@/stores/eatStore";
+import { useSessionStore } from "@/stores/sessionStore";
 import { Sidebar } from "./Sidebar";
 import { BottomTabBar } from "./BottomTabBar";
 
-/**
- * Desktop width tiers (mobile is always 452px):
- *  - wide (1080px): browse lists — /eat, /trips, /trips/[id]
- *  - mid (960px): two-column forms + split screens
- *  - narrow (640px): everything else (summary, settings, invite)
- */
-function widthClass(pathname: string): string {
-  const NARROW = "max-w-[452px] dt:max-w-[640px]";
-  const MID = "max-w-[452px] dt:max-w-[960px]";
-  const WIDE = "max-w-[452px] dt:max-w-[1080px]";
-
-  if (pathname === "/eat" || pathname === "/trips") return WIDE;
-  const tripDetail = /^\/trips\/([^/]+)$/.exec(pathname);
-  if (tripDetail && tripDetail[1] !== "new") return WIDE;
-
-  if (
-    pathname === "/eat/new" ||
-    pathname === "/trips/new" ||
-    pathname === "/profile" ||
-    /^\/trips\/[^/]+\/add$/.test(pathname) || // add expense
-    /^\/eat\/[^/]+$/.test(pathname) || // eat split (not /eat/[id]/summary)
-    /^\/trips\/[^/]+\/split\/[^/]+$/.test(pathname) // trip split
-  ) {
-    return MID;
-  }
-
-  return NARROW;
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const mounted = useMounted();
+  const hydrate = useTripsStore((s) => s.hydrate);
+  const hydrateEat = useEatStore((s) => s.hydrateEat);
+  const profileReady = useSessionStore((s) => s.profileReady);
+
+  // Load trips + bills from the API once the client is mounted.
+  useEffect(() => {
+    void hydrate();
+    void hydrateEat();
+  }, [hydrate, hydrateEat]);
+
+  // First-run gate: an unconfigured browser must set up a profile before using
+  // the app. Public routes + invite links (which redirect to onboarding
+  // themselves, preserving the return path) are exempt.
+  useEffect(() => {
+    if (!mounted) return;
+    const isPublic = pathname === "/login" || pathname === "/onboarding" || pathname === "/";
+    const isJoin = pathname.endsWith("/join");
+    if (!profileReady && !isPublic && !isJoin) router.replace("/login");
+  }, [mounted, profileReady, pathname, router]);
 
   // Static, store-independent placeholder so SSR and first client render agree.
   if (!mounted) return <div className="min-h-screen bg-canvas" />;
 
-  // Login (and the redirect-only root) render full-bleed with no shell.
-  if (pathname === "/login" || pathname === "/") return <>{children}</>;
+  // Login, onboarding, and the redirect-only root render full-bleed (no shell).
+  if (pathname === "/login" || pathname === "/onboarding" || pathname === "/") return <>{children}</>;
 
   return (
     <div className="min-h-screen bg-canvas dt:pl-[300px]">
       <Sidebar />
-      <main
-        className={cn(
-          "w-full mx-auto min-h-screen bg-panel shadow-panel dt:shadow-none animate-fade-in-fast",
-          widthClass(pathname),
-        )}
-      >
+      {/* Mobile: centered 452 phone column on the canvas. Desktop: the panel
+          fills the whole content region flush against the sidebar (no gap). */}
+      <main className="w-full max-w-[452px] mx-auto dt:max-w-none dt:mx-0 min-h-screen bg-panel shadow-panel dt:shadow-none animate-fade-in-fast">
         {children}
       </main>
       <BottomTabBar />

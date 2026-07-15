@@ -24,7 +24,7 @@ type TripRow = typeof s.trips.$inferSelect;
 type TripMemberRow = typeof s.tripMembers.$inferSelect;
 type ExpenseRow = typeof s.expenses.$inferSelect;
 type ExpenseItemRow = typeof s.expenseItems.$inferSelect;
-type SettlementRow = typeof s.settlements.$inferSelect;
+type SettlementPaymentRow = typeof s.settlementPayments.$inferSelect;
 
 type BillRow = typeof s.bills.$inferSelect;
 type BillMemberRow = typeof s.billMembers.$inferSelect;
@@ -37,7 +37,7 @@ export interface TripContext {
   expenses: Array<
     ExpenseRow & { items: Array<ExpenseItemRow & { claimedBy: string[] }>; participants: string[] }
   >;
-  settlements: SettlementRow[];
+  payments: SettlementPaymentRow[];
 }
 
 export interface BillContext {
@@ -94,7 +94,11 @@ export async function loadTrip(tripId: string): Promise<TripContext | null> {
   const partRows = expenseIds.length
     ? await db.select().from(s.expenseParticipants).where(inArray(s.expenseParticipants.expenseId, expenseIds))
     : [];
-  const settlements = await db.select().from(s.settlements).where(eq(s.settlements.tripId, tripId));
+  const payments = await db
+    .select()
+    .from(s.settlementPayments)
+    .where(eq(s.settlementPayments.tripId, tripId))
+    .orderBy(desc(s.settlementPayments.createdAt));
 
   const claimsByItem = groupBy(claimRows, (c) => c.expenseItemId);
   const partsByExp = groupBy(partRows, (p) => p.expenseId);
@@ -109,17 +113,23 @@ export async function loadTrip(tripId: string): Promise<TripContext | null> {
     })),
   }));
 
-  return { trip, members, currencies: curRows.map((c) => c.currencyCode), expenses, settlements };
+  return { trip, members, currencies: curRows.map((c) => c.currencyCode), expenses, payments };
 }
 
 export function toTripMinor(ctx: TripContext): TripMinor {
   return {
     baseCurrency: ctx.trip.baseCurrencyCode as CurrencyCode,
     members: ctx.members.map((m) => ({ id: m.id })),
+    payments: ctx.payments.map((p) => ({
+      from: p.fromMemberId,
+      to: p.toMemberId,
+      amountMinor: p.amountMinor,
+    })),
     expenses: ctx.expenses.map((e) => ({
       id: e.id,
       amountMinor: e.amountMinor,
       currency: e.currencyCode as CurrencyCode,
+      fxRateScaled: e.fxRateScaled ?? undefined,
       paidBy: e.paidByMemberId,
       splitMode: e.splitMode,
       participants: e.participants,
@@ -156,24 +166,24 @@ export function toTripDTO(ctx: TripContext, meId: string | null) {
   const byId = new Map(tm.expenses.map((e) => [e.id, e]));
   const balances = balancesMinor(tm);
   const transfers = transfersMinor(tm);
-  const settledAtByPair = new Map(
-    ctx.settlements
-      .filter((x) => x.isSettled)
-      .map((x) => [`${x.fromMemberId}:${x.toMemberId}`, x.settledAt]),
-  );
-  const transfersDTO = transfers.map((t) => {
-    const key = `${t.from}:${t.to}`;
-    const settled = settledAtByPair.has(key);
-    return {
-      fromMemberId: t.from,
-      toMemberId: t.to,
-      amountMinor: t.amountMinor,
-      settled,
-      settledAt: settled ? (settledAtByPair.get(key) ?? null) : null,
-    };
-  });
-  // No outstanding transfers, or every one marked settled → the trip is settled.
-  const allSettled = transfersDTO.every((t) => t.settled);
+  // Transfers are already NET of recorded repayments (balancesMinor subtracts
+  // ctx.payments), so an empty transfer set means everyone is squared up.
+  const transfersDTO = transfers.map((t) => ({
+    fromMemberId: t.from,
+    toMemberId: t.to,
+    amountMinor: t.amountMinor,
+  }));
+  const allSettled = transfersDTO.length === 0;
+  const paymentsDTO = ctx.payments.map((p) => ({
+    id: p.id,
+    fromMemberId: p.fromMemberId,
+    toMemberId: p.toMemberId,
+    amountMinor: p.amountMinor,
+    currency: p.currencyCode,
+    rawAmountMinor: p.rawAmountMinor,
+    note: p.note,
+    createdAt: p.createdAt,
+  }));
 
   return {
     id: ctx.trip.id,
@@ -196,6 +206,9 @@ export function toTripDTO(ctx: TripContext, meId: string | null) {
         currency: e.currencyCode,
         amountMinor: e.amountMinor,
         netMinor: em ? expNetMinor(tm, em) : e.amountMinor,
+        occurredAt: e.occurredAt,
+        fxRateScaled: e.fxRateScaled,
+        fxIsManual: e.fxIsManual,
         paidByMemberId: e.paidByMemberId,
         splitMode: e.splitMode,
         participants: e.participants,
@@ -221,6 +234,7 @@ export function toTripDTO(ctx: TripContext, meId: string | null) {
       allSettled,
       balances: Object.fromEntries(balances),
       transfers: transfersDTO,
+      payments: paymentsDTO,
     },
   };
 }
@@ -321,6 +335,7 @@ export function toBillDTO(ctx: BillContext, meId: string | null) {
       alcohol: it.alcohol,
       quantity: it.quantity,
       claimedBy: it.claimedBy,
+      addedByMemberId: it.addedByMemberId ?? null,
     })),
     breakdown: breakdownDTO(rc),
   };

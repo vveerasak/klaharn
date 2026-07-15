@@ -1,7 +1,10 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { notFound } from "@/lib/api/respond";
+import { RATE_SCALE, RATE_SCALED } from "@/lib/money/currency";
+import { fxDayEnd } from "@/lib/fx/day";
+import type { CurrencyCode } from "@/lib/types";
 import type { UpdateProfile } from "@/lib/contracts/reference";
 
 export async function listCurrencies() {
@@ -11,6 +14,28 @@ export async function listCurrencies() {
 /** All fx rates newest-first (client/consumer picks the latest per quote). */
 export async function listFxRates() {
   return db.select().from(s.fxRates).orderBy(desc(s.fxRates.effectiveAt));
+}
+
+/**
+ * THB-per-1-major (× RATE_SCALE) for `quote` as-of the calendar day `occurredAt`
+ * (`YYYY-MM-DD`, interpreted in the FX day timezone). Picks the newest stored
+ * rate not after that day; falls back to the static demo rate if none exists.
+ */
+export async function resolveRateScaled(quote: CurrencyCode, occurredAt: string): Promise<bigint> {
+  if (quote === "THB") return RATE_SCALE;
+  const [row] = await db
+    .select({ rateScaled: s.fxRates.rateScaled })
+    .from(s.fxRates)
+    .where(
+      and(
+        eq(s.fxRates.quoteCode, quote),
+        eq(s.fxRates.pivotCode, "THB"),
+        lte(s.fxRates.effectiveAt, fxDayEnd(occurredAt)),
+      ),
+    )
+    .orderBy(desc(s.fxRates.effectiveAt))
+    .limit(1);
+  return row?.rateScaled ?? RATE_SCALED[quote];
 }
 
 export async function getProfile(id: string) {

@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { BackHeader } from "@/components/ui/BackHeader";
-import { CurChip } from "@/components/ui/primitives";
+import { Avatar, CurChip } from "@/components/ui/primitives";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ALL_CURRENCIES } from "@/lib/currency";
-import { tripCurs } from "@/lib/split";
+import { MEMBER_COLORS } from "@/lib/countries";
+import { uid } from "@/lib/id";
+import { amOwner, effMe, tripCurs } from "@/lib/split";
 import type { CurrencyCode } from "@/lib/types";
 import { useTripsStore } from "@/stores/tripsStore";
+import { useSessionStore } from "@/stores/sessionStore";
 
 export default function TripSettingsPage() {
   const router = useRouter();
@@ -18,19 +21,68 @@ export default function TripSettingsPage() {
   const addCurrency = useTripsStore((s) => s.addCurrency);
   const removeCurrency = useTripsStore((s) => s.removeCurrency);
   const deleteTrip = useTripsStore((s) => s.deleteTrip);
+  const addTripMember = useTripsStore((s) => s.addTripMember);
+  const removeTripMember = useTripsStore((s) => s.removeTripMember);
+  const joinedAs = useSessionStore((s) => s.joinedAs);
+  const hydrated = useTripsStore((s) => s.hydrated);
 
   const [expand, setExpand] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [memberBusy, setMemberBusy] = useState(false);
+  const [memberErr, setMemberErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!trip) router.replace("/trips");
-  }, [trip, router]);
+    if (hydrated && !trip) router.replace("/trips");
+  }, [hydrated, trip, router]);
 
   if (!trip) return null;
 
+  const owner = amOwner(trip, joinedAs);
+  const meId = effMe(trip, joinedAs);
   const curs = tripCurs(trip);
   const canRemove = curs.length > 1;
   const addable = ALL_CURRENCIES.filter((c) => !curs.includes(c));
+
+  const addMember = async () => {
+    const nm = newName.trim();
+    if (!nm || memberBusy) return;
+    setMemberErr(null);
+    setMemberBusy(true);
+    const color = MEMBER_COLORS[trip.members.length % MEMBER_COLORS.length];
+    try {
+      await addTripMember(trip.id, {
+        id: uid("m"),
+        name: nm,
+        initial: Array.from(nm)[0] ?? "?",
+        color,
+        status: "pending",
+      });
+      setNewName("");
+    } catch {
+      setMemberErr("เพิ่มสมาชิกไม่สำเร็จ ลองอีกครั้ง");
+    } finally {
+      setMemberBusy(false);
+    }
+  };
+
+  const removeMember = async (memberId: string) => {
+    if (memberBusy) return;
+    setMemberErr(null);
+    setMemberBusy(true);
+    try {
+      await removeTripMember(trip.id, memberId);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      setMemberErr(
+        msg === "PAYER_IN_USE"
+          ? "ลบไม่ได้ — สมาชิกนี้เป็นคนสำรองจ่ายในบางรายการ ลบหรือย้ายรายการนั้นก่อน"
+          : "ลบสมาชิกไม่สำเร็จ ลองอีกครั้ง",
+      );
+    } finally {
+      setMemberBusy(false);
+    }
+  };
 
   const doDelete = () => {
     deleteTrip(trip.id);
@@ -42,6 +94,79 @@ export default function TripSettingsPage() {
       <BackHeader title="ตั้งค่าทริป" subtitle={trip.name} onBack={() => router.push(`/trips/${trip.id}`)} />
 
       <div className="px-4 dt:px-7 pt-1.5">
+        <div className="text-[13px] font-semibold text-secondary mx-0.5 mt-1.5 mb-2.5">สมาชิกในทริป</div>
+        <div className="bg-card border border-line rounded-[16px] p-4 mb-5">
+          <div className="space-y-1">
+            {trip.members.map((m) => {
+              const isOwnerMember = /เจ้าของ/.test(m.role ?? "");
+              return (
+                <div key={m.id} className="flex items-center gap-3 py-2">
+                  <Avatar color={m.color} initial={m.initial} size={38} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[14.5px] font-semibold flex items-center gap-1.5">
+                      {m.name}
+                      {m.id === meId ? (
+                        <span className="text-[10px] font-bold px-1.5 py-px rounded-full bg-green text-white">คุณ</span>
+                      ) : null}
+                    </div>
+                    <div className="text-[11.5px] text-muted">
+                      {isOwnerMember ? "เจ้าของทริป" : m.status === "joined" ? "เข้าร่วมแล้ว" : "ยังไม่เข้าร่วม"}
+                    </div>
+                  </div>
+                  {owner && !isOwnerMember ? (
+                    <button
+                      type="button"
+                      onClick={() => removeMember(m.id)}
+                      disabled={memberBusy}
+                      aria-label={`ลบ ${m.name}`}
+                      className="shrink-0 w-8 h-8 rounded-full bg-danger-tint text-danger flex items-center justify-center disabled:opacity-50"
+                    >
+                      <Trash2 size={15} strokeWidth={2} />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          {owner ? (
+            <div className="mt-3 pt-3 border-t border-divider-thin">
+              <div className="flex gap-2">
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addMember();
+                  }}
+                  placeholder="เพิ่มชื่อเพื่อน"
+                  className="flex-1 text-[14px] border border-line rounded-[11px] px-3.5 py-[11px] bg-inset"
+                />
+                <button
+                  type="button"
+                  onClick={addMember}
+                  disabled={memberBusy || !newName.trim()}
+                  className="shrink-0 bg-green-tint text-green-dark rounded-[11px] px-[18px] text-[14px] font-semibold disabled:opacity-50"
+                >
+                  เพิ่ม
+                </button>
+              </div>
+              <div className="text-[11.5px] text-muted mt-2.5 leading-[1.5]">
+                เพิ่มชื่อไว้ให้เพื่อนเลือกตอน join · ลบสมาชิกที่ยังไม่จ่ายได้ · คนที่ถูกลบจะไม่เห็นทริปนี้อีก
+              </div>
+            </div>
+          ) : (
+            <div className="text-[11.5px] text-muted mt-3 pt-3 border-t border-divider-thin leading-[1.5]">
+              เฉพาะเจ้าของทริปเท่านั้นที่เพิ่ม/ลบสมาชิกได้
+            </div>
+          )}
+
+          {memberErr ? (
+            <div className="mt-3 bg-danger-tint text-danger rounded-[11px] px-3.5 py-2.5 text-[12.5px] font-medium leading-[1.5]">
+              {memberErr}
+            </div>
+          ) : null}
+        </div>
+
         <div className="text-[13px] font-semibold text-secondary mx-0.5 mt-1.5 mb-2.5">สกุลเงินที่ใช้ในทริป</div>
         <div className="bg-card border border-line rounded-[16px] p-4">
           <div className="flex flex-wrap gap-2">
@@ -104,14 +229,20 @@ export default function TripSettingsPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setConfirm(true)}
-          className="w-full mt-4 bg-danger-tint text-danger rounded-[14px] p-[15px] text-[14.5px] font-semibold flex items-center justify-center gap-2"
-        >
-          <Trash2 size={18} strokeWidth={2} />
-          ลบทริปนี้
-        </button>
+        {owner ? (
+          <button
+            type="button"
+            onClick={() => setConfirm(true)}
+            className="w-full mt-4 bg-danger-tint text-danger rounded-[14px] p-[15px] text-[14.5px] font-semibold flex items-center justify-center gap-2"
+          >
+            <Trash2 size={18} strokeWidth={2} />
+            ลบทริปนี้
+          </button>
+        ) : (
+          <div className="mt-4 bg-inset border border-line rounded-[14px] p-[15px] text-[12.5px] text-muted text-center">
+            เฉพาะเจ้าของทริปเท่านั้นที่ลบทริปได้
+          </div>
+        )}
       </div>
 
       <BottomSheet open={confirm} onClose={() => setConfirm(false)}>

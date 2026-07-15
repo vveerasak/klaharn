@@ -7,11 +7,17 @@ import { useSessionStore } from "@/stores/sessionStore";
 export default function LoginPage() {
   const router = useRouter();
   const login = useSessionStore((s) => s.login);
+  const profileReady = useSessionStore((s) => s.profileReady);
 
-  // Wire to real Google OAuth (NextAuth) here later.
+  // Wire to real Google OAuth (NextAuth) here later. First-time users go through
+  // profile setup; returning users (already set up) land straight in the app.
   const onLogin = () => {
-    login();
-    router.replace("/eat");
+    if (profileReady) {
+      login();
+      router.replace("/eat");
+    } else {
+      router.replace("/onboarding");
+    }
   };
 
   return (

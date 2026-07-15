@@ -40,16 +40,33 @@ export interface ExpenseMinor extends ReceiptMinor {
   paidBy: string;
   splitMode: SplitMode;
   participants: string[];
+  /**
+   * THB per 1 major unit of `currency` × RATE_SCALE, snapshot when the expense
+   * was saved (auto rate-of-the-day or manual). Omitted → fall back to the
+   * global static rate. This is what keeps settlement amounts from drifting.
+   */
+  fxRateScaled?: bigint;
 }
 
 export interface MemberRef {
   id: string;
 }
 
+/** A recorded repayment (debtor → creditor) in the trip BASE currency. */
+export interface PaymentMinor {
+  from: string;
+  to: string;
+  amountMinor: bigint;
+}
+
 export interface TripMinor {
   baseCurrency: CurrencyCode;
   members: MemberRef[];
   expenses: ExpenseMinor[];
+  /** Recorded repayments; subtracted from computed balances (omitted → none). */
+  payments?: PaymentMinor[];
+  /** THB per 1 major of `baseCurrency` × RATE_SCALE. Omitted → global static. */
+  baseRateScaled?: bigint;
 }
 
 export interface BillMinor extends ReceiptMinor {

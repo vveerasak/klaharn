@@ -117,8 +117,8 @@ export async function createTrip(meId: string, input: CreateTrip) {
     .select({ displayName: s.profiles.displayName })
     .from(s.profiles)
     .where(eq(s.profiles.id, meId));
-  const ownerName = profile?.displayName?.trim() || "คุณ";
-  const ownerInitial = ([...ownerName][0] ?? "?").toUpperCase();
+  const ownerName = input.ownerName?.trim() || profile?.displayName?.trim() || "คุณ";
+  const ownerInitial = input.ownerInitial?.trim() || ([...ownerName][0] ?? "?");
 
   const codes = Array.from(new Set([input.baseCurrency, ...(input.currencies ?? [])]));
 

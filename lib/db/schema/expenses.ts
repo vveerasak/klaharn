@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { splitModeEnum } from "./enums";
 import { currencies } from "./reference";
 import { tripMembers, trips } from "./trips";
@@ -23,6 +23,17 @@ export const expenses = pgTable(
       .notNull()
       .references(() => tripMembers.id, { onDelete: "restrict" }),
     splitMode: splitModeEnum("split_mode").notNull().default("equal"),
+    /** Calendar date the expense occurred (backdatable). Interpreted in the FX
+     *  day timezone (Asia/Bangkok) so the resolved rate is location-neutral.
+     *  The default resolves the Bangkok day, not the server-local day. */
+    occurredAt: date("occurred_at")
+      .notNull()
+      .default(sql`(now() AT TIME ZONE 'Asia/Bangkok')::date`),
+    /** THB per 1 major unit of `currency_code` × 1e9, snapshot at save so the
+     *  settlement never drifts when live rates move. NULL when currency = THB. */
+    fxRateScaled: bigint("fx_rate_scaled", { mode: "bigint" }),
+    /** true = user typed the rate (pre-bought FX); false = auto rate-of-the-day. */
+    fxIsManual: boolean("fx_is_manual").notNull().default(false),
     ...receiptColumns,
     ...timestamps,
     ...softDelete,
@@ -34,6 +45,7 @@ export const expenses = pgTable(
     check("expenses_pct_bps_range", sql`${t.foodDiscountPctBps} between 0 and 10000`),
     check("expenses_service_bps_nonneg", sql`${t.serviceRateBps} >= 0`),
     check("expenses_vat_bps_nonneg", sql`${t.vatRateBps} >= 0`),
+    check("expenses_fx_rate_pos", sql`${t.fxRateScaled} is null or ${t.fxRateScaled} > 0`),
   ],
 );
 

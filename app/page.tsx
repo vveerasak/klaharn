@@ -6,11 +6,11 @@ import { useSessionStore } from "@/stores/sessionStore";
 
 export default function Home() {
   const router = useRouter();
-  const loggedIn = useSessionStore((s) => s.loggedIn);
+  const profileReady = useSessionStore((s) => s.profileReady);
 
   useEffect(() => {
-    router.replace(loggedIn ? "/eat" : "/login");
-  }, [loggedIn, router]);
+    router.replace(profileReady ? "/eat" : "/login");
+  }, [profileReady, router]);
 
   return <div className="min-h-screen bg-canvas" />;
 }

@@ -73,6 +73,10 @@ export const billItems = pgTable(
     alcohol: boolean("alcohol").notNull().default(false),
     quantity: integer("quantity").notNull().default(1),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** Set when a joined guest self-adds an item they ordered ("เพิ่มรายการที่ฉันสั่งเอง"). */
+    addedByMemberId: uuid("added_by_member_id").references(() => billMembers.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

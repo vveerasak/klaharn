@@ -6,6 +6,7 @@ import type { CurrencyCode, Item, Member, Receipt } from "@/lib/types";
 import { receiptCompute } from "@/lib/split";
 import { fmt } from "@/lib/currency";
 import { cn } from "@/lib/cn";
+import { useCopy } from "@/lib/useCopy";
 import { AvatarStack, Chip } from "@/components/ui/primitives";
 import { Breakdown, type Adjustments } from "./Breakdown";
 
@@ -34,6 +35,10 @@ export function SplitView({
   onAdjust,
   onBack,
   onSummary,
+  onEdit,
+  onAddSelfItem,
+  initialMeId,
+  shareLink,
 }: {
   title: string;
   meta: string;
@@ -52,9 +57,30 @@ export function SplitView({
   onAdjust?: (patch: Adjustments) => void;
   onBack: () => void;
   onSummary?: () => void;
+  onEdit?: () => void;
+  onAddSelfItem?: (draft: { name: string; price: number; alcohol: boolean }, meId: string) => void;
+  /** Pre-selected acting member (e.g. a joined guest's own identity). */
+  initialMeId?: string;
+  /** When set, shows a "ชวนเพื่อน" button in the header that copies this link. */
+  shareLink?: string;
 }) {
-  const [meId, setMeId] = useState(members[0]?.id ?? "");
+  const { copied, copy } = useCopy(shareLink ?? "");
+  const [meId, setMeId] = useState(initialMeId ?? members[0]?.id ?? "");
   const [assignMode, setAssignMode] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [aName, setAName] = useState("");
+  const [aPrice, setAPrice] = useState("");
+  const [aAlc, setAAlc] = useState(false);
+
+  const submitSelfItem = () => {
+    const price = parseFloat(aPrice) || 0;
+    if (!aName.trim() || price <= 0) return;
+    onAddSelfItem?.({ name: aName.trim(), price, alcohol: aAlc }, meId);
+    setAName("");
+    setAPrice("");
+    setAAlc(false);
+    setAdding(false);
+  };
   const me = members.find((m) => m.id === meId) ?? members[0];
 
   const pool = members.map((m) => m.id);
@@ -100,14 +126,36 @@ export function SplitView({
     <div className="animate-fade-in min-h-screen bg-panel pb-[160px] dt:pb-10">
       {/* Dark header */}
       <div className="pt-[50px] px-4 pb-4 bg-ink text-panel dt:px-7 dt:pt-8">
-        <button
-          type="button"
-          aria-label="ย้อนกลับ"
-          onClick={onBack}
-          className="w-10 h-10 rounded-full bg-white/[0.14] flex items-center justify-center text-panel"
-        >
-          <ChevronLeft size={20} strokeWidth={2.2} />
-        </button>
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="ย้อนกลับ"
+            onClick={onBack}
+            className="w-10 h-10 rounded-full bg-white/[0.14] flex items-center justify-center text-panel"
+          >
+            <ChevronLeft size={20} strokeWidth={2.2} />
+          </button>
+          <div className="flex gap-2">
+            {shareLink ? (
+              <button
+                type="button"
+                onClick={copy}
+                className="px-3.5 py-2 rounded-full bg-white/[0.14] text-[13px] font-semibold text-panel"
+              >
+                {copied ? "คัดลอกลิงก์แล้ว ✓" : "ชวนเพื่อน"}
+              </button>
+            ) : null}
+            {onEdit ? (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="px-3.5 py-2 rounded-full bg-white/[0.14] text-[13px] font-semibold text-panel"
+              >
+                แก้ไข
+              </button>
+            ) : null}
+          </div>
+        </div>
         <div className="mt-3.5 text-[22px] font-bold">{title}</div>
         <div className="text-[13px] opacity-70 mt-[3px]">{meta}</div>
       </div>
@@ -269,6 +317,72 @@ export function SplitView({
                   );
                 })}
               </div>
+
+              {/* Self-add: an invited guest adds a line they ordered themselves */}
+              {onAddSelfItem && !assignMode ? (
+                <div className="px-4 dt:px-0 pb-1.5">
+                  {adding ? (
+                    <div className="bg-card border-[1.5px] border-green rounded-[15px] p-3.5">
+                      <div className="text-[13px] font-semibold text-green-dark mb-2.5">เมนูที่คุณสั่ง</div>
+                      <input
+                        value={aName}
+                        onChange={(e) => setAName(e.target.value)}
+                        placeholder="ชื่อรายการ"
+                        className="w-full text-[14.5px] border-b-2 border-line-underline pb-2 mb-3 bg-transparent"
+                        autoFocus
+                      />
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          value={aPrice}
+                          onChange={(e) => setAPrice(e.target.value.replace(/[^0-9.]/g, ""))}
+                          inputMode="decimal"
+                          placeholder="ราคา"
+                          className="flex-1 text-[15px] font-semibold border border-line rounded-[11px] px-3.5 py-2.5 bg-inset"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setAAlc((v) => !v)}
+                          className={cn(
+                            "px-3 py-2.5 rounded-[11px] text-[13px] font-semibold border-[1.5px]",
+                            aAlc ? "bg-tag-bg border-tag-bg text-tag-text" : "bg-inset border-line text-muted",
+                          )}
+                        >
+                          🍺 แอลกอฮอล์
+                        </button>
+                      </div>
+                      <div className="flex gap-2 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setAdding(false)}
+                          className="flex-1 rounded-[11px] py-2.5 text-[13.5px] font-semibold bg-inset border border-line text-secondary"
+                        >
+                          ยกเลิก
+                        </button>
+                        <button
+                          type="button"
+                          onClick={submitSelfItem}
+                          className="flex-1 rounded-[11px] py-2.5 text-[13.5px] font-semibold bg-green text-panel"
+                        >
+                          เสร็จ · เพิ่มลงบิล
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setAdding(true)}
+                        className="w-full rounded-[13px] py-3 text-[13.5px] font-semibold border-[1.5px] border-dashed border-edge bg-inset text-secondary"
+                      >
+                        ＋ เพิ่มรายการที่ฉันสั่งเอง
+                      </button>
+                      <div className="text-[11.5px] text-muted mt-1.5">
+                        สั่งอะไรที่ยังไม่มีในบิล? เพิ่มเองได้เลย ระบบจะทำเครื่องหมายว่าเป็นของคุณ
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
           ) : (
             /* equal mode */

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BackHeader } from "@/components/ui/BackHeader";
 import { Card, ChipDot, CurChip, FieldLabel, Chip } from "@/components/ui/primitives";
 import { ItemsEditor, type ItemDraft } from "@/components/ui/ItemsEditor";
@@ -10,8 +10,9 @@ import { CURS, fmt } from "@/lib/currency";
 import { MEMBER_COLORS } from "@/lib/countries";
 import { uid } from "@/lib/id";
 import { billTotal } from "@/lib/split";
-import type { Bill, CurrencyCode } from "@/lib/types";
+import type { Bill, CurrencyCode, Item } from "@/lib/types";
 import { useEatStore } from "@/stores/eatStore";
+import { useSessionStore } from "@/stores/sessionStore";
 
 interface MemberDraft {
   id: string;
@@ -20,21 +21,45 @@ interface MemberDraft {
   color: string;
 }
 
-const OWNER: MemberDraft = { id: "p1", name: "คุณ", initial: "ค", color: "#4c6138" };
-
 export default function EatCreatePage() {
   const router = useRouter();
-  const addBill = useEatStore((s) => s.addBill);
+  const editId = useSearchParams().get("edit");
+  const editing = useEatStore((s) => (editId ? s.eatBills.find((b) => b.id === editId) : undefined));
+  const eatHydrated = useEatStore((s) => s.eatHydrated);
 
-  const [name, setName] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>("THB");
-  const [members, setMembers] = useState<MemberDraft[]>([OWNER]);
-  const [paidBy, setPaidBy] = useState("p1");
+  useEffect(() => {
+    if (editId && eatHydrated && !editing) router.replace("/eat");
+  }, [editId, eatHydrated, editing, router]);
+
+  // Wait for the bill to load before mounting the (state-initializing) form.
+  if (editId && !editing) return null;
+  return <EatForm key={editId ?? "new"} editing={editing} />;
+}
+
+function EatForm({ editing }: { editing?: Bill }) {
+  const router = useRouter();
+  const addBill = useEatStore((s) => s.addBill);
+  const editBill = useEatStore((s) => s.editBill);
+  const meName = useSessionStore((s) => s.profile.name) || "คุณ";
+
+  const [name, setName] = useState(editing?.name ?? "");
+  const [currency, setCurrency] = useState<CurrencyCode>(editing?.currency ?? "THB");
+  const [members, setMembers] = useState<MemberDraft[]>(
+    editing
+      ? editing.members.map((m) => ({ id: m.id, name: m.name, initial: m.initial, color: m.color }))
+      : [{ id: "p1", name: meName, initial: Array.from(meName)[0] ?? "?", color: "#4c6138" }],
+  );
+  const [paidBy, setPaidBy] = useState(editing?.paidBy ?? "p1");
   const [newName, setNewName] = useState("");
-  const [items, setItems] = useState<ItemDraft[]>([
-    { id: "n1", name: "", price: "", alcohol: false },
-    { id: "n2", name: "", price: "", alcohol: false },
-  ]);
+  const [items, setItems] = useState<ItemDraft[]>(
+    editing?.items?.length
+      ? editing.items.map((it) => ({ id: it.id, name: it.name, price: String(it.price), alcohol: it.alcohol }))
+      : [
+          { id: "n1", name: "", price: "", alcohol: false },
+          { id: "n2", name: "", price: "", alcohol: false },
+        ],
+  );
+  const [busy, setBusy] = useState(false);
 
   const addMember = () => {
     const nm = newName.trim();
@@ -62,34 +87,45 @@ export default function EatCreatePage() {
 
   const validItems = items.filter((it) => it.name.trim() && parseFloat(it.price) > 0);
   const total = billTotal(items.map((it) => ({ ...it, price: parseFloat(it.price) || 0, claimedBy: [] })));
-  const canSave = !!name.trim() && validItems.length > 0;
+  const canSave = !!name.trim() && validItems.length > 0 && !busy;
 
-  const save = () => {
+  const save = async () => {
     if (!canSave) return;
-    const id = uid("b");
+    setBusy(true);
+    const savedItems: Item[] = validItems.map((it, i) => ({
+      id: editing?.items?.[i]?.id ?? uid("x"),
+      name: it.name.trim(),
+      price: parseFloat(it.price),
+      claimedBy: editing?.items?.[i]?.claimedBy ?? [],
+      alcohol: it.alcohol,
+    }));
     const bill: Bill = {
-      id,
+      id: editing?.id ?? uid("b"),
       name: name.trim(),
-      icon: "🍽️",
+      icon: editing?.icon ?? "🍽️",
       currency,
       paidBy,
-      discountType: "percent",
-      foodDiscountPct: "",
-      foodDiscount: "",
-      discountSplit: "proportional",
-      serviceRate: "",
-      vatRate: "",
+      owner: editing?.owner ?? "p1",
+      discountType: editing?.discountType ?? "percent",
+      foodDiscountPct: editing?.foodDiscountPct ?? "",
+      foodDiscount: editing?.foodDiscount ?? "",
+      discountSplit: editing?.discountSplit ?? "proportional",
+      serviceRate: editing?.serviceRate ?? "",
+      vatRate: editing?.vatRate ?? "",
       members: members.map((m) => ({ ...m, status: m.id === "p1" ? "joined" : "pending" })),
-      items: validItems.map((it, i) => ({
-        id: `x${i}`,
-        name: it.name.trim(),
-        price: parseFloat(it.price),
-        claimedBy: [],
-        alcohol: it.alcohol,
-      })),
+      items: savedItems,
     };
-    addBill(bill);
-    router.push(`/eat/${id}`);
+    try {
+      if (editing) {
+        await editBill(editing.id, { name: bill.name, paidBy, members: bill.members, items: savedItems });
+        router.push(`/eat/${editing.id}`);
+      } else {
+        const newId = await addBill(bill);
+        router.push(`/eat/${newId}`);
+      }
+    } catch {
+      setBusy(false);
+    }
   };
 
   const inputCard = "p-[18px] mb-3.5 dt:mb-0";
@@ -97,7 +133,7 @@ export default function EatCreatePage() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-panel pb-28">
-      <BackHeader title="บิลใหม่" onBack={() => router.push("/eat")} />
+      <BackHeader title={editing ? "แก้ไขบิล" : "บิลใหม่"} onBack={() => router.push("/eat")} />
 
       <div className="px-4 dt:px-7 pt-1.5 dt:grid dt:grid-cols-2 dt:gap-[14px] dt:items-start">
         <Card className={spanCard}>
@@ -198,7 +234,12 @@ export default function EatCreatePage() {
         </Card>
       </div>
 
-      <SaveButton label="สร้างบิล แล้วแชร์ให้เพื่อน" onClick={save} disabled={!canSave} variant="eat" />
+      <SaveButton
+        label={editing ? "บันทึกการแก้ไข" : "สร้างบิล แล้วแชร์ให้เพื่อน"}
+        onClick={save}
+        disabled={!canSave}
+        variant="eat"
+      />
     </div>
   );
 }

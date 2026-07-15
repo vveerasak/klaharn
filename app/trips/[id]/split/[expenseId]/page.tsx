@@ -16,11 +16,13 @@ export default function TripSplitPage() {
   const expense = trip?.expenses.find((e) => e.id === expenseId);
   const toggleClaim = useTripsStore((s) => s.toggleClaim);
   const setExpenseAdjustments = useTripsStore((s) => s.setExpenseAdjustments);
+  const hydrated = useTripsStore((s) => s.hydrated);
 
   useEffect(() => {
+    if (!hydrated) return;
     if (!trip) router.replace("/trips");
     else if (!expense) router.replace(`/trips/${tripId}`);
-  }, [trip, expense, tripId, router]);
+  }, [hydrated, trip, expense, tripId, router]);
 
   if (!trip || !expense) return null;
 
@@ -63,6 +65,7 @@ export default function TripSplitPage() {
       onToggleClaim={(itemId, memberId) => toggleClaim(trip.id, expense.id, itemId, memberId)}
       onAdjust={(patch) => setExpenseAdjustments(trip.id, expense.id, patch)}
       onBack={() => router.push(`/trips/${trip.id}`)}
+      onEdit={() => router.push(`/trips/${trip.id}/add?edit=${expense.id}`)}
     />
   );
 }

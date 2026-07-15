@@ -16,11 +16,14 @@ export default function EatSummaryPage() {
   const billId = String(useParams().billId);
   const bill = useEatStore((s) => s.eatBills.find((b) => b.id === billId));
   const setAdjustments = useEatStore((s) => s.setAdjustments);
-  const { copied, copy } = useCopy(`klaharn.app/eat/${billId}`);
+  const eatHydrated = useEatStore((s) => s.eatHydrated);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const shareLink = `${origin}/eat/${billId}/join`;
+  const { copied, copy } = useCopy(shareLink);
 
   useEffect(() => {
-    if (!bill) router.replace("/eat");
-  }, [bill, router]);
+    if (eatHydrated && !bill) router.replace("/eat");
+  }, [eatHydrated, bill, router]);
 
   if (!bill) return null;
 
@@ -93,7 +96,7 @@ export default function EatSummaryPage() {
         {/* Share link */}
         <div className="flex gap-2">
           <div className="flex-1 bg-card border border-line rounded-[12px] px-3.5 py-[13px] text-[13px] font-mono text-secondary truncate flex items-center">
-            klaharn.app/eat/{billId}
+            {shareLink}
           </div>
           <button
             type="button"

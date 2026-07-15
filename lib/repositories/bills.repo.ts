@@ -257,6 +257,7 @@ export async function addItem(billId: string, item: ItemInput) {
       priceMinor: BigInt(item.priceMinor),
       alcohol: item.alcohol,
       quantity: item.quantity,
+      addedByMemberId: item.addedBy ?? null,
       sortOrder: Number(agg?.max ?? -1) + 1,
     });
     if (claimIds.length) {

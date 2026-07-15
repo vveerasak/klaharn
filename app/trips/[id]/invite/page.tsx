@@ -13,12 +13,14 @@ export default function InvitePage() {
   const router = useRouter();
   const tripId = String(useParams().id);
   const trip = useTripsStore((s) => s.trips.find((t) => t.id === tripId));
-  const link = `klaharn.app/j/${tripId}-x9k2`;
+  const hydrated = useTripsStore((s) => s.hydrated);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const link = `${origin}/trips/${tripId}/join`;
   const { copied, copy } = useCopy(link);
 
   useEffect(() => {
-    if (!trip) router.replace("/trips");
-  }, [trip, router]);
+    if (hydrated && !trip) router.replace("/trips");
+  }, [hydrated, trip, router]);
 
   if (!trip) return null;
 

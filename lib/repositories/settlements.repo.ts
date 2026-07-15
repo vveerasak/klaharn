@@ -1,13 +1,19 @@
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { notFound } from "@/lib/api/respond";
+import { convertMinorWith } from "@/lib/money";
+import { todayFxDay } from "@/lib/fx/day";
+import type { CurrencyCode } from "@/lib/types";
+import type { RecordPayment } from "@/lib/contracts/settlements";
 import { loadTrip, toTripDTO } from "./assemble";
+import { resolveRateScaled } from "./reference.repo";
 
 /**
  * Settlement repository. The transfer SET is always recomputed from expenses
- * (`transfersMinor`, via `toTripDTO`); the `settlements` table only persists
- * whether a given (from → to) pair has been marked settled plus an amount
- * snapshot at that moment (design §4/§3).
+ * NET of recorded repayments (`transfersMinor` sees `settlement_payments` via
+ * `toTripDTO`). The `settlement_payments` ledger is the source of truth for who
+ * has paid whom; the old settle toggle is gone.
  */
 
 async function requireTrip(tripId: string) {
@@ -16,7 +22,7 @@ async function requireTrip(tripId: string) {
   return ctx;
 }
 
-/** Computed balances + minimal-transfer settle-up, both in the trip base currency. */
+/** Computed balances, remaining transfers, and the repayment history. */
 export async function listSettlements(tripId: string) {
   const ctx = await requireTrip(tripId);
   const { computed } = toTripDTO(ctx, null);
@@ -25,51 +31,48 @@ export async function listSettlements(tripId: string) {
     allSettled: computed.allSettled,
     balances: computed.balances,
     transfers: computed.transfers,
+    payments: computed.payments,
   };
 }
 
 /**
- * Upsert the settle toggle for one (trip, from, to) pair, keyed on the unique
- * (trip_id, from_member_id, to_member_id) index. `settledAt` mirrors `settled`
- * to satisfy the `is_settled = (settled_at is not null)` check constraint.
- * Returns the freshly recomputed settlement list.
+ * Record one repayment. Converts the raw paid amount into the trip base
+ * currency using the rate-of-the-day (snapshot in `fx_rate_scaled`).
  */
-export async function toggleSettle(
-  tripId: string,
-  fromMemberId: string,
-  toMemberId: string,
-  settled: boolean,
-  amountMinor: bigint,
-  currencyCode: string,
-) {
+export async function recordPayment(tripId: string, input: RecordPayment) {
   const ctx = await requireTrip(tripId);
-  if (!ctx.members.some((m) => m.id === fromMemberId)) throw notFound("Member not found");
-  if (!ctx.members.some((m) => m.id === toMemberId)) throw notFound("Member not found");
+  if (!ctx.members.some((m) => m.id === input.fromMemberId)) throw notFound("Member not found");
+  if (!ctx.members.some((m) => m.id === input.toMemberId)) throw notFound("Member not found");
 
-  const now = new Date();
-  const settledAt = settled ? now : null;
+  const base = ctx.trip.baseCurrencyCode as CurrencyCode;
+  const cur = input.currency as CurrencyCode;
+  const today = todayFxDay();
+  const srcRate = await resolveRateScaled(cur, today);
+  const baseRate = await resolveRateScaled(base, today);
+  const raw = BigInt(input.rawAmountMinor);
+  const amountMinor = convertMinorWith(raw, cur, base, srcRate, baseRate);
 
-  await db
-    .insert(s.settlements)
-    .values({
-      tripId,
-      fromMemberId,
-      toMemberId,
-      amountMinor,
-      currencyCode,
-      isSettled: settled,
-      settledAt,
-    })
-    .onConflictDoUpdate({
-      target: [s.settlements.tripId, s.settlements.fromMemberId, s.settlements.toMemberId],
-      set: {
-        amountMinor,
-        currencyCode,
-        isSettled: settled,
-        settledAt,
-        updatedAt: now,
-      },
-    });
+  await db.insert(s.settlementPayments).values({
+    tripId,
+    fromMemberId: input.fromMemberId,
+    toMemberId: input.toMemberId,
+    amountMinor,
+    currencyCode: cur,
+    rawAmountMinor: raw,
+    fxRateScaled: cur === base ? null : srcRate,
+    note: input.note ?? null,
+  });
 
+  return listSettlements(tripId);
+}
+
+/** Delete one recorded repayment (undo). 404 if it isn't part of this trip. */
+export async function deletePayment(tripId: string, paymentId: string) {
+  await requireTrip(tripId);
+  const deleted = await db
+    .delete(s.settlementPayments)
+    .where(and(eq(s.settlementPayments.id, paymentId), eq(s.settlementPayments.tripId, tripId)))
+    .returning({ id: s.settlementPayments.id });
+  if (!deleted.length) throw notFound("Payment not found");
   return listSettlements(tripId);
 }

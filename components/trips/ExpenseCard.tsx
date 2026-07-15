@@ -1,9 +1,10 @@
 "use client";
 
 import type { Expense, Trip } from "@/lib/types";
-import { expNet } from "@/lib/split";
-import { fmt, toBase } from "@/lib/currency";
+import { expNet, expToHome } from "@/lib/split";
+import { fmt } from "@/lib/currency";
 import { cn } from "@/lib/cn";
+import { useSessionStore } from "@/stores/sessionStore";
 
 export function ExpenseCard({
   trip,
@@ -14,10 +15,12 @@ export function ExpenseCard({
   expense: Expense;
   onOpen: () => void;
 }) {
+  const homeCur = useSessionStore((s) => s.profile.currency);
   const net = expNet(trip, expense);
-  const base = toBase(net, expense.currency, trip.currency);
+  const home = expToHome(expense, homeCur, net);
   const payer = trip.members.find((m) => m.id === expense.paidBy);
   const isItems = expense.splitMode === "items";
+  const manual = !!expense.manualRate && parseFloat(expense.manualRate) > 0 && expense.currency !== homeCur;
 
   return (
     <button
@@ -40,8 +43,11 @@ export function ExpenseCard({
       </div>
       <div className="text-right shrink-0">
         <div className="text-[15.5px] font-bold">{fmt(net, expense.currency)}</div>
-        {expense.currency !== trip.currency ? (
-          <div className="text-[11px] text-muted mt-0.5">≈ {fmt(base, trip.currency)}</div>
+        {expense.currency !== homeCur ? (
+          <div className="text-[11px] text-muted mt-0.5">
+            ≈ {fmt(home, homeCur)}
+            {manual ? " · เรทเอง" : ""}
+          </div>
         ) : null}
       </div>
     </button>

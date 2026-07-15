@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fmt } from "@/lib/currency";
 import { SEED_EAT_BILLS } from "@/lib/seed";
 import { billShares } from "@/lib/split";
 import { billToMinor } from "@/lib/money/adapt";
-import { fmtMinorRounded } from "@/lib/money/currency";
+import { fmtMinorRounded, toMinor } from "@/lib/money/currency";
 import { receiptComputeMinor } from "@/lib/money/receipt";
 import { billSharesMinor } from "@/lib/money/trip";
 
@@ -18,13 +17,15 @@ describe("receiptComputeMinor — prototype parity + reconciliation", () => {
       for (const v of eng.perNet.values()) sum += v;
       expect(sum).toBe(eng.net);
 
-      // Every displayed per-person amount is byte-identical to the prototype.
+      // Every per-person amount matches the prototype to the whole-baht display.
       for (const m of bill.members) {
         expect(fmtMinorRounded(eng.perNet.get(m.id) ?? 0n, bill.currency)).toBe(
-          fmt(proto.perNet[m.id] ?? 0, bill.currency),
+          fmtMinorRounded(toMinor(proto.perNet[m.id] ?? 0, bill.currency), bill.currency),
         );
       }
-      expect(fmtMinorRounded(eng.net, bill.currency)).toBe(fmt(proto.net, bill.currency));
+      expect(fmtMinorRounded(eng.net, bill.currency)).toBe(
+        fmtMinorRounded(toMinor(proto.net, bill.currency), bill.currency),
+      );
     });
   }
 

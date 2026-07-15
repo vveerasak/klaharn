@@ -46,19 +46,41 @@ export function rateScaled(cur: CurrencyCode): bigint {
   return RATE_SCALED[cur];
 }
 
+/** Human "THB per 1 major unit" (e.g. 0.252 for JPY) → scaled bigint (× RATE_SCALE). */
+export function scaleRate(thbPerMajorUnit: number): bigint {
+  return BigInt(Math.round(thbPerMajorUnit * Number(RATE_SCALE)));
+}
+
 function pow10(e: number): bigint {
   return 10n ** BigInt(e);
 }
 
 /**
+ * Convert `m` minor units of `src` into minor units of `base` using explicit
+ * scaled rates (THB per 1 major × RATE_SCALE) for each side — THB-pivoted, one
+ * half-up rounding. Lets callers pass per-expense snapshot rates instead of the
+ * global static map. Identity (bit-exact) when src === base.
+ */
+export function convertMinorWith(
+  m: bigint,
+  src: CurrencyCode,
+  base: CurrencyCode,
+  srcRateScaled: bigint,
+  baseRateScaled: bigint,
+): bigint {
+  if (src === base) return m;
+  const num = m * srcRateScaled * pow10(EXP[base]);
+  const den = baseRateScaled * pow10(EXP[src]);
+  return roundDiv(num, den);
+}
+
+/**
  * Convert `m` minor units of `src` into minor units of `base`, THB-pivoted,
- * with exactly one half-up rounding. Identity (bit-exact) when src === base.
+ * with exactly one half-up rounding, using the global static rate map.
+ * Identity (bit-exact) when src === base.
  */
 export function convertMinor(m: bigint, src: CurrencyCode, base: CurrencyCode): bigint {
-  if (src === base) return m;
-  const num = m * rateScaled(src) * pow10(EXP[base]);
-  const den = rateScaled(base) * pow10(EXP[src]);
-  return roundDiv(num, den);
+  return convertMinorWith(m, src, base, rateScaled(src), rateScaled(base));
 }
 
 function numberToPlainString(n: number): string {

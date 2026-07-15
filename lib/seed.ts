@@ -27,6 +27,7 @@ export const SEED_TRIPS: Trip[] = [
     currencies: ["JPY", "THB"],
     icon: "🗼",
     iconBg: "#e7eff0",
+    payments: [],
     members: [
       { id: "m1", name: "ปุ๊ (คุณ)", initial: "ปุ๊", color: "#4c6138", role: "เจ้าของทริป", status: "joined" },
       { id: "m2", name: "แบงค์", initial: "B", color: "#c26b4f", role: "สมาชิก", status: "joined" },
@@ -35,17 +36,17 @@ export const SEED_TRIPS: Trip[] = [
     ],
     expenses: [
       {
-        id: "e1", title: "โรงแรม Shinjuku", icon: "🏨", amount: 48000, currency: "JPY",
+        id: "e1", title: "โรงแรม Shinjuku", icon: "🏨", amount: 48000, currency: "JPY", date: "2026-03-15",
         paidBy: "m1", splitMode: "equal", participants: ["m1", "m2", "m3", "m4"], items: [],
         ...EQUAL_RECEIPT,
       },
       {
-        id: "e2", title: "JR Pass 5 วัน", icon: "🚄", amount: 29000, currency: "JPY",
+        id: "e2", title: "JR Pass 5 วัน", icon: "🚄", amount: 29000, currency: "JPY", date: "2026-03-16",
         paidBy: "m3", splitMode: "equal", participants: ["m1", "m2", "m3", "m4"], items: [],
         ...EQUAL_RECEIPT,
       },
       {
-        id: "e3", title: "Izakaya มื้อเย็น", icon: "🍶", amount: 12800, currency: "JPY",
+        id: "e3", title: "Izakaya มื้อเย็น", icon: "🍶", amount: 12800, currency: "JPY", date: "2026-03-17",
         paidBy: "m4", splitMode: "items", participants: ["m1", "m2", "m3", "m4"],
         discountType: "percent", foodDiscountPct: "", foodDiscount: "", discountSplit: "proportional", serviceRate: "10", vatRate: "",
         items: [
@@ -58,7 +59,7 @@ export const SEED_TRIPS: Trip[] = [
         ],
       },
       {
-        id: "e4", title: "Uniqlo ช้อปปิ้ง", icon: "🛍️", amount: 8500, currency: "JPY",
+        id: "e4", title: "Uniqlo ช้อปปิ้ง", icon: "🛍️", amount: 8500, currency: "JPY", date: "2026-03-18",
         paidBy: "m2", splitMode: "equal", participants: ["m2"], items: [],
         ...EQUAL_RECEIPT,
       },
@@ -72,6 +73,7 @@ export const SEED_TRIPS: Trip[] = [
     currencies: ["THB"],
     icon: "⛰️",
     iconBg: "#eef1e6",
+    payments: [],
     members: [
       { id: "m1", name: "ปุ๊ (คุณ)", initial: "ปุ๊", color: "#4c6138", role: "เจ้าของทริป", status: "joined" },
       { id: "m2", name: "แบงค์", initial: "B", color: "#c26b4f", role: "สมาชิก", status: "joined" },
@@ -94,7 +96,7 @@ export const SEED_TRIPS: Trip[] = [
 
 export const SEED_EAT_BILLS: Bill[] = [
   {
-    id: "b1", name: "ส้มตำแซ่บ", icon: "🍗", currency: "THB", paidBy: "p1",
+    id: "b1", name: "ส้มตำแซ่บ", icon: "🍗", currency: "THB", paidBy: "p1", owner: "p1",
     foodDiscount: 77, foodDiscountPct: "10", discountType: "percent", discountSplit: "proportional", serviceRate: 10, vatRate: 7,
     members: [
       { id: "p1", name: "คุณ", initial: "ค", color: "#4c6138", status: "joined" },
@@ -113,7 +115,7 @@ export const SEED_EAT_BILLS: Bill[] = [
     ],
   },
   {
-    id: "b2", name: "Shabu บุฟเฟต์", icon: "🍲", currency: "THB", paidBy: "p2",
+    id: "b2", name: "Shabu บุฟเฟต์", icon: "🍲", currency: "THB", paidBy: "p2", owner: "p1",
     foodDiscount: 0, foodDiscountPct: "", discountType: "amount", discountSplit: "proportional", serviceRate: 0, vatRate: 7,
     members: [
       { id: "p1", name: "คุณ", initial: "ค", color: "#4c6138", status: "joined" },

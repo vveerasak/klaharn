@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BackHeader } from "@/components/ui/BackHeader";
-import { Card, FieldLabel, SearchBox } from "@/components/ui/primitives";
+import { Card, ChipDot, FieldLabel, SearchBox } from "@/components/ui/primitives";
 import { SaveButton } from "@/components/ui/SaveButton";
 import { cn } from "@/lib/cn";
 import { CURS } from "@/lib/currency";
-import { COUNTRIES, filterCountries, findCountry } from "@/lib/countries";
+import { COUNTRIES, MEMBER_COLORS, filterCountries, findCountry } from "@/lib/countries";
 import { uid } from "@/lib/id";
-import type { CurrencyCode, Trip } from "@/lib/types";
+import type { CurrencyCode, Member, Trip } from "@/lib/types";
 import { useTripsStore } from "@/stores/tripsStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
@@ -17,11 +17,29 @@ export default function TripCreatePage() {
   const router = useRouter();
   const addTrip = useTripsStore((s) => s.addTrip);
   const home = useSessionStore((s) => s.profile.country);
+  const meName = useSessionStore((s) => s.profile.name) || "คุณ";
 
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState<string | null>(null);
   const [currencies, setCurrencies] = useState<CurrencyCode[]>([]);
+
+  // Members the creator adds upfront. The first is always the owner (you);
+  // the rest are pre-added names a friend can claim when they join.
+  interface MemberDraft { id: string; name: string; initial: string; color: string }
+  const [members, setMembers] = useState<MemberDraft[]>([
+    { id: "m1", name: meName, initial: Array.from(meName)[0] ?? "?", color: "#4c6138" },
+  ]);
+  const [newName, setNewName] = useState("");
+  const addMember = () => {
+    const nm = newName.trim();
+    if (!nm) return;
+    const color = MEMBER_COLORS[members.length % MEMBER_COLORS.length];
+    setMembers((ms) => [...ms, { id: uid("m"), name: nm, initial: Array.from(nm)[0] ?? "?", color }]);
+    setNewName("");
+  };
+  const removeMember = (id: string) =>
+    setMembers((ms) => (ms.length <= 1 ? ms : ms.filter((m) => m.id !== id)));
 
   const sel = country ? findCountry(country) : null;
   const results = filterCountries(query, home);
@@ -42,24 +60,35 @@ export default function TripCreatePage() {
     setCurrencies((cs) => (cs.includes(cur) ? cs.filter((x) => x !== cur) : [...cs, cur]));
   };
 
-  const save = () => {
-    if (!sel) return;
-    const id = uid("t");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!sel || busy) return;
+    setBusy(true);
+    const tripMembers: Member[] = members.map((m, i) => ({
+      id: m.id,
+      name: m.name,
+      initial: m.initial,
+      color: m.color,
+      role: i === 0 ? "เจ้าของทริป" : "สมาชิก",
+      status: i === 0 ? "joined" : "pending",
+    }));
     const trip: Trip = {
-      id,
+      id: uid("t"), // server assigns the real id; used only for the local shape
       name: name.trim() || `ทริป${sel.name}`,
-      meta: `${sel.flag} ${sel.name} · 1 คน`,
+      meta: `${sel.flag} ${sel.name} · ${members.length} คน`,
       currency: sel.cur,
       currencies: [sel.cur, ...currencies.filter((x) => x !== sel.cur)],
       icon: sel.icon,
       iconBg: sel.bg,
-      members: [
-        { id: "m1", name: "ปุ๊ (คุณ)", initial: "ปุ๊", color: "#4c6138", role: "เจ้าของทริป", status: "joined" },
-      ],
+      members: tripMembers,
       expenses: [],
     };
-    addTrip(trip);
-    router.push(`/trips/${id}`);
+    try {
+      const newId = await addTrip(trip);
+      router.push(`/trips/${newId}`);
+    } catch {
+      setBusy(false);
+    }
   };
 
   const candidates: CurrencyCode[] = sel ? [sel.cur, ...CURS.filter((c) => c !== sel.cur)] : [];
@@ -150,9 +179,57 @@ export default function TripCreatePage() {
             </div>
           </Card>
         ) : null}
+
+        <Card className="p-[18px] mb-3.5 dt:mb-0 dt:col-span-2">
+          <FieldLabel>ใครไปทริปนี้บ้าง</FieldLabel>
+          <div className="flex flex-wrap gap-2 mb-3">
+            {members.map((m, i) => (
+              <div
+                key={m.id}
+                className="flex items-center gap-1.5 rounded-full py-1.5 pl-1.5 pr-2 bg-inset border border-line"
+              >
+                <ChipDot color={m.color} initial={m.initial} />
+                <span className="text-[13.5px] font-semibold text-secondary">{m.name}</span>
+                {i === 0 ? (
+                  <span className="text-[10px] font-bold px-1.5 py-px rounded-full bg-green text-white">คุณ</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => removeMember(m.id)}
+                    aria-label="ลบสมาชิก"
+                    className="w-[18px] h-[18px] rounded-full bg-[#ece9e2] text-muted text-[14px] flex items-center justify-center leading-none"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addMember();
+              }}
+              placeholder="ชื่อเพื่อนที่ไปด้วย"
+              className="flex-1 text-[14px] border border-line rounded-[11px] px-3.5 py-[11px] bg-inset"
+            />
+            <button
+              type="button"
+              onClick={addMember}
+              className="shrink-0 bg-green-tint text-green-dark rounded-[11px] px-[18px] text-[14px] font-semibold"
+            >
+              เพิ่ม
+            </button>
+          </div>
+          <div className="text-[11.5px] text-muted mt-[11px] leading-[1.5]">
+            ใส่ชื่อเพื่อนไว้ก่อนได้เลย · ตอนเพื่อนกดลิงก์เข้ามา เลือกชื่อตัวเองได้ · เพิ่ม/ลบทีหลังได้
+          </div>
+        </Card>
       </div>
 
-      <SaveButton label="สร้างทริป" onClick={save} disabled={!sel} variant="green" />
+      <SaveButton label="สร้างทริป" onClick={save} disabled={!sel || busy} variant="green" />
     </div>
   );
 }

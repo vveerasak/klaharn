@@ -1,14 +1,42 @@
 import type {
   Bill,
+  CurrencyCode,
   Expense,
   Item,
   Receipt,
   Transfer,
   Trip,
 } from "./types";
-import { toBase } from "./currency";
+import { rateOn } from "./currency";
+import { CURRENT_USER_ID } from "./constants";
 
-const num = (v: number | string): number => parseFloat(String(v)) || 0;
+const num = (v: number | string | undefined): number => parseFloat(String(v ?? "")) || 0;
+
+/* ---------------------------- identity / permissions ---------------------------- */
+
+/**
+ * The acting member for the current user in a trip. A joined guest's per-browser
+ * identity wins; otherwise the member linked to the signed-in profile (`isMe`,
+ * e.g. the creator/owner); else the mock fallback.
+ */
+export function effMe(t: Trip, joinedAs: Record<string, string> = {}): string {
+  return (
+    (t && joinedAs && joinedAs[t.id]) ||
+    t?.members.find((m) => m.isMe)?.id ||
+    CURRENT_USER_ID
+  );
+}
+
+/**
+ * True if the acting user owns the trip (owner-only actions like delete/remove).
+ * Fails CLOSED: an unidentifiable or stale acting id (e.g. a guest whose joined
+ * member was removed) is NOT the owner, so it never inherits owner powers.
+ */
+export function amOwner(t: Trip, joinedAs: Record<string, string> = {}): boolean {
+  const me = effMe(t, joinedAs);
+  const m = t && t.members.find((x) => x.id === me);
+  return !!m && /เจ้าของ/.test(m.role ?? "");
+}
 
 /* ---------------------------- receipt (bill) math ---------------------------- */
 
@@ -153,11 +181,41 @@ export function expNet(t: Trip, e: Expense): number {
     : num(e.amount);
 }
 
+/**
+ * Trip-primary per 1 unit of the expense currency — used for the shared ledger
+ * (totals / balances / settle-up). Always the rate-of-day; the manual rate is a
+ * personal home-currency concern (see `expHomeRate`), not a settlement rate.
+ */
+export function expRate(t: Trip, e: Expense): number {
+  if (!e || e.currency === t.currency) return 1;
+  return rateOn(e.currency, e.date) / rateOn(t.currency, e.date);
+}
+
+/** Convert a value in the expense's currency into the trip primary currency. */
+export function expToBase(t: Trip, e: Expense, v: number): number {
+  return v * expRate(t, e);
+}
+
+/**
+ * Home-currency (personal) per 1 unit of the expense currency. This is the FX a
+ * traveller cares about — "what did this cost me in my own money" — so it uses
+ * the expense's manual rate when set (pre-bought FX), else the rate-of-day.
+ * Identity when the expense is already in the home currency.
+ */
+export function expHomeRate(e: Expense, homeCur: CurrencyCode): number {
+  if (!e || e.currency === homeCur) return 1;
+  const mr = num(e.manualRate);
+  if (mr > 0) return mr;
+  return rateOn(e.currency, e.date) / rateOn(homeCur, e.date);
+}
+
+/** Convert a value in the expense's currency into the viewer's home currency. */
+export function expToHome(e: Expense, homeCur: CurrencyCode, v: number): number {
+  return v * expHomeRate(e, homeCur);
+}
+
 export function tripTotal(t: Trip): number {
-  return t.expenses.reduce(
-    (s, e) => s + toBase(expNet(t, e), e.currency, t.currency),
-    0,
-  );
+  return t.expenses.reduce((s, e) => s + expToBase(t, e, expNet(t, e)), 0);
 }
 
 export function tripCurs(t: Trip): Trip["currencies"] {
@@ -173,11 +231,10 @@ export function shares(t: Trip, e: Expense): Record<string, number> {
   if (expIsItems(e)) {
     const rc = receiptCompute(e, expPool(t, e));
     Object.keys(rc.perNet).forEach((id) => {
-      if (out[id] != null) out[id] += toBase(rc.perNet[id], e.currency, t.currency);
+      if (out[id] != null) out[id] += expToBase(t, e, rc.perNet[id]);
     });
   } else {
-    const per =
-      toBase(num(e.amount), e.currency, t.currency) / e.participants.length;
+    const per = expToBase(t, e, num(e.amount)) / e.participants.length;
     e.participants.forEach((id) => (out[id] += per));
   }
   return out;
@@ -195,6 +252,12 @@ export function balances(t: Trip): Record<string, number> {
       tot += sh[m.id];
     });
     net[e.paidBy] += tot;
+  });
+  // Recorded repayments: debtor's negative moves toward 0, creditor's positive drops.
+  (t.payments ?? []).forEach((p) => {
+    const amt = num(p.amount);
+    if (net[p.from] != null) net[p.from] += amt;
+    if (net[p.to] != null) net[p.to] -= amt;
   });
   return net;
 }

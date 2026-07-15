@@ -4,8 +4,31 @@ import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { notFound } from "@/lib/api/respond";
 import { allocateEqual, expPool, receiptComputeMinor } from "@/lib/money";
+import { scaleRate } from "@/lib/money/currency";
+import { todayFxDay } from "@/lib/fx/day";
+import type { CurrencyCode } from "@/lib/types";
 import type { CreateExpense, ItemInput, UpdateExpense } from "@/lib/contracts/expenses";
 import { breakdownDTO, loadTrip, toTripDTO, toTripMinor } from "./assemble";
+import { resolveRateScaled } from "./reference.repo";
+
+/**
+ * Resolve the FX snapshot to store on an expense. NULL when the expense is in
+ * the trip base currency (identity). Manual = the user's pre-bought rate;
+ * otherwise the rate-of-the-day for `occurredAt` (snapshot so it never drifts).
+ */
+async function resolveFxSnapshot(
+  currency: CurrencyCode,
+  base: CurrencyCode,
+  occurredAt: string,
+  fxMode: "auto" | "manual" | undefined,
+  manualRate: string | undefined,
+): Promise<{ fxRateScaled: bigint | null; fxIsManual: boolean }> {
+  if (currency === base) return { fxRateScaled: null, fxIsManual: false };
+  if (fxMode === "manual" && manualRate != null && manualRate.trim() !== "") {
+    return { fxRateScaled: scaleRate(Number(manualRate)), fxIsManual: true };
+  }
+  return { fxRateScaled: await resolveRateScaled(currency, occurredAt), fxIsManual: false };
+}
 
 /**
  * Trip-expense repository. Route handlers stay thin: they parse the contract
@@ -83,7 +106,10 @@ async function syncItemsGross(expenseId: string): Promise<void> {
 }
 
 export async function createExpense(tripId: string, input: CreateExpense) {
-  await requireTrip(tripId);
+  const ctx = await requireTrip(tripId);
+  const base = ctx.trip.baseCurrencyCode as CurrencyCode;
+  const occurredAt = input.occurredAt ?? todayFxDay();
+  const fx = await resolveFxSnapshot(input.currency, base, occurredAt, input.fxMode, input.manualRate);
 
   const expenseId = randomUUID();
   const itemsInput = input.splitMode === "items" ? (input.items ?? []) : [];
@@ -103,6 +129,9 @@ export async function createExpense(tripId: string, input: CreateExpense) {
       currencyCode: input.currency,
       paidByMemberId: input.paidByMemberId,
       splitMode: input.splitMode,
+      occurredAt,
+      fxRateScaled: fx.fxRateScaled,
+      fxIsManual: fx.fxIsManual,
       ...receiptColsForInsert(input),
     });
 
@@ -141,11 +170,17 @@ export async function createExpense(tripId: string, input: CreateExpense) {
 
 export async function updateExpense(tripId: string, expenseId: string, patch: UpdateExpense) {
   const ctx = await requireTrip(tripId);
-  if (!ctx.expenses.some((e) => e.id === expenseId)) throw notFound("Expense not found");
+  const existing = ctx.expenses.find((e) => e.id === expenseId);
+  if (!existing) throw notFound("Expense not found");
+  const base = ctx.trip.baseCurrencyCode as CurrencyCode;
 
   const set: Partial<typeof s.expenses.$inferInsert> = {};
   if (patch.title !== undefined) set.title = patch.title;
   if (patch.icon !== undefined) set.icon = patch.icon;
+  if (patch.currency !== undefined) set.currencyCode = patch.currency;
+  if (patch.paidByMemberId !== undefined) set.paidByMemberId = patch.paidByMemberId;
+  if (patch.splitMode !== undefined) set.splitMode = patch.splitMode;
+  if (patch.occurredAt !== undefined) set.occurredAt = patch.occurredAt;
   if (patch.amountMinor !== undefined) set.amountMinor = BigInt(patch.amountMinor);
   if (patch.discountType !== undefined) set.discountType = patch.discountType;
   if (patch.foodDiscountPctBps !== undefined) set.foodDiscountPctBps = patch.foodDiscountPctBps;
@@ -153,6 +188,30 @@ export async function updateExpense(tripId: string, expenseId: string, patch: Up
   if (patch.discountSplit !== undefined) set.discountSplit = patch.discountSplit;
   if (patch.serviceRateBps !== undefined) set.serviceRateBps = patch.serviceRateBps;
   if (patch.vatRateBps !== undefined) set.vatRateBps = patch.vatRateBps;
+
+  // Re-snapshot the FX rate if currency/date/mode/rate changed, preserving a
+  // manual rate across a date-only edit.
+  const touchesFx =
+    patch.currency !== undefined ||
+    patch.occurredAt !== undefined ||
+    patch.fxMode !== undefined ||
+    patch.manualRate !== undefined;
+  if (touchesFx) {
+    const newCurrency = (patch.currency ?? existing.currencyCode) as CurrencyCode;
+    const newOccurred = patch.occurredAt ?? (existing.occurredAt as string);
+    const mode = patch.fxMode ?? (existing.fxIsManual ? "manual" : "auto");
+    if (newCurrency === base) {
+      set.fxRateScaled = null;
+      set.fxIsManual = false;
+    } else if (mode === "manual") {
+      const hasNew = patch.manualRate != null && patch.manualRate.trim() !== "";
+      set.fxRateScaled = hasNew ? scaleRate(Number(patch.manualRate)) : existing.fxRateScaled;
+      set.fxIsManual = true;
+    } else {
+      set.fxRateScaled = await resolveRateScaled(newCurrency, newOccurred);
+      set.fxIsManual = false;
+    }
+  }
 
   await db.transaction(async (tx) => {
     await tx
@@ -168,8 +227,32 @@ export async function updateExpense(tripId: string, expenseId: string, patch: Up
           .values(patch.participants.map((memberId) => ({ expenseId, memberId })));
       }
     }
+
+    // Full rebuild of the line set (claims come from each item's claimedBy).
+    if (patch.items !== undefined) {
+      await tx.delete(s.expenseItems).where(eq(s.expenseItems.expenseId, expenseId));
+      for (let i = 0; i < patch.items.length; i++) {
+        const item = patch.items[i];
+        const itemId = randomUUID();
+        await tx.insert(s.expenseItems).values({
+          id: itemId,
+          expenseId,
+          name: item.name,
+          priceMinor: BigInt(item.priceMinor),
+          alcohol: item.alcohol,
+          quantity: item.quantity,
+          sortOrder: i,
+        });
+        if (item.claimedBy.length) {
+          await tx
+            .insert(s.expenseItemClaims)
+            .values(item.claimedBy.map((memberId) => ({ expenseItemId: itemId, memberId })));
+        }
+      }
+    }
   });
 
+  if (patch.items !== undefined) await syncItemsGross(expenseId);
   return getExpense(tripId, expenseId);
 }
 

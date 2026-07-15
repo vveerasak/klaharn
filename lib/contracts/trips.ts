@@ -8,6 +8,9 @@ export const createTrip = z.object({
   currencies: z.array(currencyCode).min(1).optional(),
   icon: z.string().max(16).optional(),
   iconBg: hexColor.optional(),
+  /** Creator's display name/initial for the owner member (else the DB profile). */
+  ownerName: z.string().min(1).max(80).optional(),
+  ownerInitial: z.string().min(1).max(4).optional(),
 });
 export type CreateTrip = z.infer<typeof createTrip>;
 
