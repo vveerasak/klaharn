@@ -155,11 +155,44 @@ export const useTripsStore = create<TripsState>()((set, get) => {
     toggleClaim: async (tripId, expenseId, itemId, memberId) => {
       const t = get().trips.find((x) => x.id === tripId);
       const item = t?.expenses.find((e) => e.id === expenseId)?.items.find((i) => i.id === itemId);
-      const on = !item?.claimedBy.includes(memberId);
+      if (!item) return;
+      const on = !item.claimedBy.includes(memberId);
+      // Optimistic: the claim + recomputed split update instantly; only reconcile
+      // if the write fails (claims feed the client-side breakdown, no per-tap GET).
+      set((s) => ({
+        trips: s.trips.map((tr) =>
+          tr.id !== tripId
+            ? tr
+            : {
+                ...tr,
+                expenses: tr.expenses.map((e) =>
+                  e.id !== expenseId
+                    ? e
+                    : {
+                        ...e,
+                        items: e.items.map((it) =>
+                          it.id !== itemId
+                            ? it
+                            : {
+                                ...it,
+                                claimedBy: on
+                                  ? [...it.claimedBy, memberId]
+                                  : it.claimedBy.filter((x) => x !== memberId),
+                              },
+                        ),
+                      },
+                ),
+              },
+        ),
+      }));
       const path = `/trips/${tripId}/expenses/${expenseId}/items/${itemId}/claims/${memberId}`;
-      if (on) await apiPost(path);
-      else await apiDelete(path);
-      await refetch(tripId);
+      try {
+        if (on) await apiPost(path);
+        else await apiDelete(path);
+      } catch (e) {
+        console.error("[trips] toggleClaim failed, reconciling:", e);
+        await refetch(tripId).catch(() => {});
+      }
     },
 
     setExpenseAdjustments: async (tripId, expenseId, patch) => {

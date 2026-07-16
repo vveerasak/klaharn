@@ -135,11 +135,38 @@ export const useEatStore = create<EatState>()((set, get) => {
     toggleClaim: async (billId, itemId, memberId) => {
       const b = get().eatBills.find((x) => x.id === billId);
       const item = b?.items.find((i) => i.id === itemId);
-      const on = !item?.claimedBy.includes(memberId);
+      if (!item) return;
+      const on = !item.claimedBy.includes(memberId);
+      // Optimistic: flip the claim locally so the tap + recomputed split land
+      // instantly. Claims drive the client-side breakdown, so no refetch is
+      // needed per tap — only reconcile if the write actually fails.
+      set((s) => ({
+        eatBills: s.eatBills.map((bl) =>
+          bl.id !== billId
+            ? bl
+            : {
+                ...bl,
+                items: bl.items.map((it) =>
+                  it.id !== itemId
+                    ? it
+                    : {
+                        ...it,
+                        claimedBy: on
+                          ? [...it.claimedBy, memberId]
+                          : it.claimedBy.filter((x) => x !== memberId),
+                      },
+                ),
+              },
+        ),
+      }));
       const path = `/bills/${billId}/items/${itemId}/claims/${memberId}`;
-      if (on) await apiPut(path);
-      else await apiDelete(path);
-      await refetchBill(billId);
+      try {
+        if (on) await apiPut(path);
+        else await apiDelete(path);
+      } catch (e) {
+        console.error("[eat] toggleClaim failed, reconciling:", e);
+        await refetchBill(billId).catch(() => {});
+      }
     },
 
     setAdjustments: async (billId, patch) => {
