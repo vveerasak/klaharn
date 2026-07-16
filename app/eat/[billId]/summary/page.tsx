@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { fmt } from "@/lib/currency";
 import { receiptCompute } from "@/lib/split";
 import { useCopy } from "@/lib/useCopy";
+import { useReceiptAdjustments } from "@/lib/useReceiptAdjustments";
 import { useEatStore } from "@/stores/eatStore";
 
 export default function EatSummaryPage() {
@@ -20,6 +21,10 @@ export default function EatSummaryPage() {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const shareLink = `${origin}/eat/${billId}/join`;
   const { copied, copy } = useCopy(shareLink);
+  const { receipt: adjusted, onAdjust } = useReceiptAdjustments(
+    bill,
+    bill ? (patch) => setAdjustments(bill.id, patch) : undefined,
+  );
 
   useEffect(() => {
     if (eatHydrated && !bill) router.replace("/eat");
@@ -27,8 +32,9 @@ export default function EatSummaryPage() {
 
   if (!bill) return null;
 
+  const r = adjusted ?? bill;
   const pool = bill.members.map((m) => m.id);
-  const rc = receiptCompute(bill, pool);
+  const rc = receiptCompute(r, pool);
   const payer = bill.members.find((m) => m.id === bill.paidBy);
   const others = bill.members.filter((m) => m.id !== bill.paidBy);
   const collect = others.reduce((s, m) => s + (rc.perNet[m.id] ?? 0), 0);
@@ -56,9 +62,9 @@ export default function EatSummaryPage() {
         <div className="mb-[18px]">
           <Breakdown
             rc={rc}
-            receipt={bill}
+            receipt={r}
             currency={bill.currency}
-            onAdjust={(patch) => setAdjustments(bill.id, patch)}
+            onAdjust={onAdjust}
             labels={{ food: "ค่าอาหาร", alc: "🍺 แอลกอฮอล์", discount: "ส่วนลดค่าอาหาร" }}
           />
         </div>

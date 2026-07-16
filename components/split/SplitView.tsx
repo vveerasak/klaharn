@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, ChevronLeft } from "lucide-react";
 import type { CurrencyCode, Item, Member, Receipt } from "@/lib/types";
 import { receiptCompute } from "@/lib/split";
+import { useReceiptAdjustments } from "@/lib/useReceiptAdjustments";
 import { fmt } from "@/lib/currency";
 import { cn } from "@/lib/cn";
 import { useCopy } from "@/lib/useCopy";
@@ -71,6 +72,9 @@ export function SplitView({
   const [aName, setAName] = useState("");
   const [aPrice, setAPrice] = useState("");
   const [aAlc, setAAlc] = useState(false);
+  // Local, debounced receipt edits — typing a discount/service/VAT digit updates
+  // the breakdown instantly and only hits the API once the user pauses.
+  const { receipt: adjReceipt, onAdjust: onAdjustDebounced } = useReceiptAdjustments(receipt, onAdjust);
 
   const submitSelfItem = () => {
     const price = parseFloat(aPrice) || 0;
@@ -84,7 +88,7 @@ export function SplitView({
   const me = members.find((m) => m.id === meId) ?? members[0];
 
   const pool = members.map((m) => m.id);
-  const rc = receipt ? receiptCompute(receipt, pool) : null;
+  const rc = adjReceipt ? receiptCompute(adjReceipt, pool) : null;
 
   let unassigned = 0;
   let assignedGross = 0;
@@ -425,10 +429,10 @@ export function SplitView({
             {summaryButton}
           </div>
 
-          {showBreakdown && rc && receipt && onAdjust ? (
+          {showBreakdown && rc && adjReceipt && onAdjust ? (
             <div className="pt-3.5 px-4 dt:pt-0 dt:px-0">
               <div className="text-[13px] font-semibold text-secondary mx-0.5 mb-2.5">ปรับยอดรวม</div>
-              <Breakdown rc={rc} receipt={receipt} currency={currency} onAdjust={onAdjust} />
+              <Breakdown rc={rc} receipt={adjReceipt} currency={currency} onAdjust={onAdjustDebounced} />
             </div>
           ) : null}
         </div>
