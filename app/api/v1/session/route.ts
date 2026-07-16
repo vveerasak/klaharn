@@ -11,11 +11,13 @@ import { getProfile } from "@/lib/repositories/reference.repo";
 export const GET = route(async () => {
   const meId = await getCurrentUserId();
   let user: Awaited<ReturnType<typeof getProfile>> | null = null;
-  try {
-    user = await getProfile(meId);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) user = null;
-    else throw e;
+  if (meId) {
+    try {
+      user = await getProfile(meId);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) user = null;
+      else throw e;
+    }
   }
   return ok({ user, meId });
 });

@@ -117,13 +117,39 @@ export const useTripsStore = create<TripsState>()((set, get) => {
     },
 
     addExpense: async (tripId, expense) => {
-      await apiPost(`/trips/${tripId}/expenses`, expenseBody(expense));
-      await refetch(tripId);
+      // Optimistic: show the expense (and its effect on balances) immediately,
+      // then reconcile with the server (real id, fx snapshot, computed balances).
+      set((s) => {
+        const i = s.trips.findIndex((t) => t.id === tripId);
+        if (i === -1) return {};
+        const next = s.trips.slice();
+        next[i] = { ...next[i], expenses: [...next[i].expenses, expense] };
+        return { trips: next };
+      });
+      try {
+        await apiPost(`/trips/${tripId}/expenses`, expenseBody(expense));
+      } finally {
+        await refetch(tripId).catch((e) => console.error("[trips] refetch after add:", e));
+      }
     },
 
     editExpense: async (tripId, expenseId, patch) => {
-      await apiPatch(`/trips/${tripId}/expenses/${expenseId}`, expenseBody(patch));
-      await refetch(tripId);
+      // Optimistic replace, then reconcile.
+      set((s) => {
+        const i = s.trips.findIndex((t) => t.id === tripId);
+        if (i === -1) return {};
+        const next = s.trips.slice();
+        next[i] = {
+          ...next[i],
+          expenses: next[i].expenses.map((e) => (e.id === expenseId ? { ...patch, id: expenseId } : e)),
+        };
+        return { trips: next };
+      });
+      try {
+        await apiPatch(`/trips/${tripId}/expenses/${expenseId}`, expenseBody(patch));
+      } finally {
+        await refetch(tripId).catch((e) => console.error("[trips] refetch after edit:", e));
+      }
     },
 
     toggleClaim: async (tripId, expenseId, itemId, memberId) => {

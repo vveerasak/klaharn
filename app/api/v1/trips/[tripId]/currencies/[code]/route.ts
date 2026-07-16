@@ -1,6 +1,6 @@
 import { ok, route } from "@/lib/api/respond";
-import { getCurrentUserId } from "@/lib/auth/current-user";
-import { removeCurrency } from "@/lib/repositories/trips.repo";
+import { requireUserId } from "@/lib/auth/current-user";
+import { removeCurrency, requireTripOwner } from "@/lib/repositories/trips.repo";
 
 /**
  * DELETE /api/v1/trips/:tripId/currencies/:code — remove a currency.
@@ -10,6 +10,7 @@ import { removeCurrency } from "@/lib/repositories/trips.repo";
  */
 export const DELETE = route(async (_req, ctx) => {
   const { tripId, code } = await ctx.params;
-  const meId = await getCurrentUserId();
+  const meId = await requireUserId();
+  await requireTripOwner(tripId, meId);
   return ok(await removeCurrency(tripId, code.toUpperCase(), meId));
 });

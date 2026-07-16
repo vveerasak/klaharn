@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { SearchBox } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 import { COUNTRIES, filterCountries, findCountry } from "@/lib/countries";
+import { AUTH_LIVE } from "@/lib/auth/mode";
+import { apiPatch } from "@/lib/api/client";
 import type { CurrencyCode } from "@/lib/types";
 import { useSessionStore } from "@/stores/sessionStore";
 
@@ -31,9 +33,25 @@ export default function OnboardingPage() {
     setChanging(false);
   };
 
-  const canSave = !!name.trim();
-  const save = () => {
+  const [busy, setBusy] = useState(false);
+  const canSave = !!name.trim() && !busy;
+  const save = async () => {
     if (!canSave) return;
+    // Live mode: persist the profile to the DB (the auth user already exists);
+    // the client store still holds it for display.
+    if (AUTH_LIVE) {
+      setBusy(true);
+      try {
+        await apiPatch("/profile", {
+          displayName: name.trim(),
+          countryCode: country,
+          defaultCurrency: currency,
+        });
+      } catch {
+        setBusy(false);
+        return;
+      }
+    }
     setupProfile({ name, country, currency });
     router.replace(next || "/eat");
   };

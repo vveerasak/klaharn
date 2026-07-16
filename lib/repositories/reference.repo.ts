@@ -44,6 +44,27 @@ export async function getProfile(id: string) {
   return p;
 }
 
+/**
+ * Bootstrap the profile row for a freshly-authenticated user (id = auth uid).
+ * Idempotent: returning users keep their existing row untouched. Used by the
+ * OAuth callback. Returns the current (existing or created) profile.
+ */
+export async function ensureProfile(input: {
+  id: string;
+  displayName: string;
+  email?: string | null;
+}) {
+  await db
+    .insert(s.profiles)
+    .values({
+      id: input.id,
+      displayName: input.displayName,
+      email: input.email ?? null,
+    })
+    .onConflictDoNothing({ target: s.profiles.id });
+  return getProfile(input.id);
+}
+
 export async function updateProfile(id: string, patch: UpdateProfile) {
   const set: Partial<typeof s.profiles.$inferInsert> = {};
   if (patch.displayName !== undefined) set.displayName = patch.displayName;

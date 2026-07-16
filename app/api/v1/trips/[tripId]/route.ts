@@ -1,27 +1,36 @@
 import { noContent, ok, readJson, route } from "@/lib/api/respond";
-import { getCurrentUserId } from "@/lib/auth/current-user";
+import { requireUserId } from "@/lib/auth/current-user";
 import { updateTrip as updateTripSchema } from "@/lib/contracts/trips";
-import { deleteTrip, getTrip, updateTrip } from "@/lib/repositories/trips.repo";
+import {
+  deleteTrip,
+  getTrip,
+  requireTripMember,
+  requireTripOwner,
+  updateTrip,
+} from "@/lib/repositories/trips.repo";
 
-/** GET /api/v1/trips/:tripId — full trip DTO (members, expenses, balances). */
+/** GET /api/v1/trips/:tripId — full trip DTO (members, expenses, balances). Members only. */
 export const GET = route(async (_req, ctx) => {
   const { tripId } = await ctx.params;
-  const meId = await getCurrentUserId();
+  const meId = await requireUserId();
+  await requireTripMember(tripId, meId);
   return ok(await getTrip(tripId, meId));
 });
 
-/** PATCH /api/v1/trips/:tripId — update core trip fields. */
+/** PATCH /api/v1/trips/:tripId — update core trip fields (owner only). */
 export const PATCH = route(async (req, ctx) => {
   const { tripId } = await ctx.params;
-  const meId = await getCurrentUserId();
+  const meId = await requireUserId();
+  await requireTripOwner(tripId, meId);
   const body = updateTripSchema.parse(await readJson(req));
   return ok(await updateTrip(tripId, body, meId));
 });
 
-/** DELETE /api/v1/trips/:tripId — soft delete. */
+/** DELETE /api/v1/trips/:tripId — soft delete (owner only). */
 export const DELETE = route(async (_req, ctx) => {
   const { tripId } = await ctx.params;
-  // TODO(authz): require owner once auth lands.
+  const meId = await requireUserId();
+  await requireTripOwner(tripId, meId);
   await deleteTrip(tripId);
   return noContent();
 });

@@ -4,15 +4,32 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { uid } from "@/lib/id";
 import { MEMBER_COLORS } from "@/lib/countries";
+import { AUTH_LIVE } from "@/lib/auth/mode";
+import { apiGet } from "@/lib/api/client";
 import { Avatar } from "@/components/ui/primitives";
+import type { Member } from "@/lib/types";
 import { useTripsStore } from "@/stores/tripsStore";
 import { useSessionStore } from "@/stores/sessionStore";
+
+interface PreviewMemberDTO {
+  id: string;
+  name: string;
+  initial: string;
+  color: string;
+  role: "owner" | "member";
+  status: "joined" | "pending";
+  isMe: boolean;
+}
+interface TripPreview {
+  id: string;
+  name: string;
+  icon: string;
+  members: Member[];
+}
 
 export default function TripJoinPage() {
   const router = useRouter();
   const tripId = String(useParams().id);
-  const trip = useTripsStore((s) => s.trips.find((t) => t.id === tripId));
-  const hydrated = useTripsStore((s) => s.hydrated);
   const joinTrip = useTripsStore((s) => s.joinTrip);
   const claimTripMember = useTripsStore((s) => s.claimTripMember);
   const setJoinedAs = useSessionStore((s) => s.setJoinedAs);
@@ -20,63 +37,98 @@ export default function TripJoinPage() {
   const profile = useSessionStore((s) => s.profile);
   const profileReady = useSessionStore((s) => s.profileReady);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<TripPreview | null>(null);
+  const [gone, setGone] = useState(false);
 
-  // Fresh browser: set up a profile first, then come back here.
+  // MOCK: onboard first. Live mode is handled by the AppShell session bridge
+  // (authenticates + sets profileReady, or kicks to /login).
   useEffect(() => {
-    if (!profileReady) router.replace(`/onboarding?next=/trips/${tripId}/join`);
+    if (profileReady || AUTH_LIVE) return;
+    router.replace(`/onboarding?next=${encodeURIComponent(`/trips/${tripId}/join`)}`);
   }, [profileReady, tripId, router]);
 
+  // Load the join preview (identity + members) directly — NOT via the trips
+  // list, which only contains trips you already belong to. Gated on profileReady
+  // so we only fetch once authenticated (live) / onboarded (mock).
   useEffect(() => {
-    if (hydrated && !trip) router.replace("/trips");
-  }, [hydrated, trip, router]);
+    if (!profileReady) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const dto = (await apiGet(`/trips/${tripId}/preview`)) as {
+          id: string;
+          name: string;
+          icon: string | null;
+          members: PreviewMemberDTO[];
+        };
+        if (cancelled) return;
+        setPreview({
+          id: dto.id,
+          name: dto.name,
+          icon: dto.icon ?? "🧳",
+          members: dto.members.map((m) => ({
+            id: m.id,
+            name: m.name,
+            initial: m.initial,
+            color: m.color,
+            role: m.role === "owner" ? "เจ้าของทริป" : "สมาชิก",
+            status: m.status,
+            isMe: m.isMe,
+          })),
+        });
+      } catch {
+        if (!cancelled) setGone(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [profileReady, tripId]);
 
-  // The creator never "joins" their own trip, and a guest who already picked an
-  // identity on this browser is already in — send both straight to the trip.
-  // Self-joining here would set joinedAs and mis-bucket the trip / drop owner
-  // powers (the owner would resolve to a non-owner member).
   useEffect(() => {
-    if (!trip) return;
-    const owner = trip.members.find((m) => /เจ้าของ/.test(m.role ?? ""));
-    if (joinedAs[trip.id] || (owner && owner.name === profile.name)) {
-      router.replace(`/trips/${trip.id}`);
-    }
-  }, [trip, joinedAs, profile.name, router]);
+    if (gone) router.replace("/trips");
+  }, [gone, router]);
 
-  if (!profileReady || !trip) return null;
+  // The creator, or a guest who already picked an identity on this browser →
+  // straight to the trip (don't self-join twice). "Am I the creator?" uses the
+  // reliable server `isMe` in live; mock has no real identity so it falls back
+  // to a name match (mock testing uses distinct names).
+  useEffect(() => {
+    if (!preview) return;
+    const owner = preview.members.find((m) => /เจ้าของ/.test(m.role ?? ""));
+    const iAmOwner = AUTH_LIVE ? !!owner?.isMe : owner?.name === profile.name;
+    if (joinedAs[tripId] || iAmOwner) router.replace(`/trips/${tripId}`);
+  }, [preview, joinedAs, tripId, profile.name, router]);
 
-  const ownerMember = trip.members.find((m) => /เจ้าของ/.test(m.role ?? ""));
+  if (!profileReady || !preview) return null;
+
+  const ownerMember = preview.members.find((m) => /เจ้าของ/.test(m.role ?? ""));
   const ownerId = ownerMember?.id;
-  const joinedCount = trip.members.filter((m) => m.status === "joined").length;
-  // The owner is the creator — never a claimable identity for a joining guest
-  // (claiming it would hand over owner-only powers). Only non-owner members.
-  const claimable = trip.members.filter((m) => m.id !== ownerId);
+  const joinedCount = preview.members.filter((m) => m.status === "joined").length;
+  const claimable = preview.members.filter((m) => m.id !== ownerId);
   const alreadyListed = claimable.some((m) => m.name === profile.name);
 
-  // Pick a name the creator already added for you — mark it joined, act as them.
-  // Guard: never claim the owner (not in `claimable`) or a name already taken by
-  // another browser, which would put two people on one identity.
   const pickExisting = async (memberId: string) => {
     if (busy) return;
     const target = claimable.find((m) => m.id === memberId);
     if (!target || target.status === "joined") return;
     setBusy(true);
     try {
-      await claimTripMember(trip.id, memberId);
-      setJoinedAs(trip.id, memberId);
-      router.push(`/trips/${trip.id}`);
+      await claimTripMember(tripId, memberId);
+      setJoinedAs(tripId, memberId);
+      router.push(`/trips/${tripId}`);
     } catch {
       setBusy(false);
     }
   };
 
-  // Or add yourself as a brand-new member using your profile name.
   const addSelf = async () => {
     if (busy) return;
     setBusy(true);
     const nm = profile.name.trim() || "เพื่อน";
-    const color = MEMBER_COLORS[trip.members.length % MEMBER_COLORS.length];
+    const color = MEMBER_COLORS[preview.members.length % MEMBER_COLORS.length];
     try {
-      const newId = await joinTrip(trip.id, {
+      const newId = await joinTrip(tripId, {
         id: uid("m"),
         name: nm,
         initial: Array.from(nm)[0] ?? "?",
@@ -84,8 +136,8 @@ export default function TripJoinPage() {
         role: "สมาชิก",
         status: "joined",
       });
-      setJoinedAs(trip.id, newId);
-      router.push(`/trips/${trip.id}`);
+      setJoinedAs(tripId, newId);
+      router.push(`/trips/${tripId}`);
     } catch {
       setBusy(false);
     }
@@ -95,14 +147,14 @@ export default function TripJoinPage() {
     <div className="animate-fade-in min-h-screen bg-green text-panel flex flex-col">
       <div className="flex-1 flex flex-col justify-center px-6 dt:px-0 dt:max-w-[460px] dt:mx-auto w-full py-10">
         <div className="w-16 h-16 rounded-[20px] bg-white/[0.16] flex items-center justify-center text-[32px] mb-5">
-          {trip.icon}
+          {preview.icon}
         </div>
         <div className="text-[15px] opacity-80">{ownerMember?.name ?? "เพื่อน"} ชวนคุณเข้าร่วมทริป</div>
-        <div className="text-[28px] font-bold leading-tight mt-1">{trip.name}</div>
+        <div className="text-[28px] font-bold leading-tight mt-1">{preview.name}</div>
 
         <div className="flex items-center gap-2 mt-5">
           <div className="flex -space-x-2">
-            {trip.members.slice(0, 5).map((m) => (
+            {preview.members.slice(0, 5).map((m) => (
               <div key={m.id} className="ring-2 ring-green rounded-full">
                 <Avatar color={m.color} initial={m.initial} size={30} />
               </div>
@@ -158,7 +210,7 @@ export default function TripJoinPage() {
 
         <button
           type="button"
-          onClick={() => router.push(`/trips/${trip.id}`)}
+          onClick={() => router.push(`/trips/${tripId}`)}
           className="w-full mt-4 py-3 text-[13.5px] font-semibold opacity-80"
         >
           ยังไม่เข้าร่วมตอนนี้

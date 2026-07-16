@@ -1,5 +1,5 @@
 import { ok, route } from "@/lib/api/respond";
-import { getCurrentUserId } from "@/lib/auth/current-user";
+import { requireUserId } from "@/lib/auth/current-user";
 import { acceptInvite } from "@/lib/repositories/invites.repo";
 
 /**
@@ -8,6 +8,6 @@ import { acceptInvite } from "@/lib/repositories/invites.repo";
  */
 export const POST = route(async (_req, ctx) => {
   const { token } = await ctx.params;
-  const meId = await getCurrentUserId();
+  const meId = await requireUserId();
   return ok(await acceptInvite(token, meId));
 });

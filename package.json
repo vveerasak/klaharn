@@ -16,9 +16,14 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "node --env-file=.env.local --import tsx lib/db/seed.ts",
     "fx:fetch": "node --env-file=.env.local --import tsx scripts/fetch-fx.ts",
-    "db:clear": "node --env-file=.env.local --import tsx scripts/clear-data.ts"
+    "db:clear": "node --env-file=.env.local --import tsx scripts/clear-data.ts",
+    "db:reset-auth": "node --env-file=.env.local --import tsx scripts/reset-auth.ts",
+    "db:inspect-rls": "node --env-file=.env.local --import tsx scripts/inspect-rls.ts",
+    "db:harden-rls": "node --env-file=.env.local --import tsx scripts/harden-rls.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.3",
+    "@supabase/supabase-js": "^2.110.6",
     "drizzle-orm": "^0.45.2",
     "lucide-react": "^1.24.0",
     "next": "16.2.10",

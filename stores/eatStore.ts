@@ -23,6 +23,8 @@ interface EatState {
   toggleClaim: (billId: string, itemId: string, memberId: string) => Promise<void>;
   setAdjustments: (billId: string, patch: Adjustments) => Promise<void>;
   addBillMember: (billId: string, member: Member) => Promise<string>;
+  /** Claim an existing (pre-added) bill member as yourself — links + joins server-side. */
+  claimBillMember: (billId: string, memberId: string) => Promise<void>;
   addBillItem: (billId: string, item: Item) => Promise<void>;
   editBillItem: (billId: string, itemId: string, patch: Partial<Item>) => Promise<void>;
   removeBillItem: (billId: string, itemId: string) => Promise<void>;
@@ -162,6 +164,11 @@ export const useEatStore = create<EatState>()((set, get) => {
       })) as { id: string };
       await refetchBill(billId);
       return created.id;
+    },
+
+    claimBillMember: async (billId, memberId) => {
+      await apiPatch(`/bills/${billId}/members/${memberId}`, { status: "joined" });
+      await refetchBill(billId);
     },
 
     addBillItem: async (billId, item) => {

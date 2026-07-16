@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
-import { conflict, notFound } from "@/lib/api/respond";
+import { conflict, forbidden, notFound } from "@/lib/api/respond";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { AddTripMember, CreateTrip, UpdateTrip } from "@/lib/contracts/trips";
@@ -62,6 +62,31 @@ async function requireMemberRow(tripId: string, memberId: string) {
   return member;
 }
 
+/** Guard an owner-only mutation (edit/delete trip, remove/rename members). */
+export async function requireTripOwner(tripId: string, meId: string) {
+  const trip = await requireTripRow(tripId);
+  if (trip.ownerId !== meId) throw forbidden("NOT_TRIP_OWNER");
+  return trip;
+}
+
+/**
+ * Guard a member-level action (add/edit expenses, record settlements): the
+ * caller must own the trip or hold a member slot linked to their profile. A
+ * guest becomes a member by claiming a slot on the join screen, so this runs
+ * AFTER join, not before it.
+ */
+export async function requireTripMember(tripId: string, meId: string) {
+  const trip = await requireTripRow(tripId);
+  if (trip.ownerId === meId) return trip;
+  const [m] = await db
+    .select({ id: s.tripMembers.id })
+    .from(s.tripMembers)
+    .where(and(eq(s.tripMembers.tripId, tripId), eq(s.tripMembers.profileId, meId)))
+    .limit(1);
+  if (!m) throw forbidden("NOT_TRIP_MEMBER");
+  return trip;
+}
+
 /** Trips owned by me OR that I'm a member of, newest first, as light summaries. */
 export async function listTrips(meId: string) {
   const memberTripRows = await db
@@ -109,6 +134,39 @@ export async function getTrip(tripId: string, meId: string | null) {
   const ctx = await loadTrip(tripId);
   if (!ctx) throw notFound("Trip not found");
   return toTripDTO(ctx, meId);
+}
+
+/**
+ * Minimal join-screen data: identity + member roster, NO expenses/balances.
+ * Deliberately NOT membership-gated (the share link IS the capability) — this
+ * is what a not-yet-joined guest reads to pick who they are. The full trip
+ * (`getTrip`) stays members-only.
+ */
+export async function getTripPreview(tripId: string, meId: string | null) {
+  const trip = await requireTripRow(tripId);
+  const members = await listMembers(tripId, meId);
+  return {
+    id: trip.id,
+    name: trip.name,
+    icon: trip.icon,
+    iconBg: trip.iconBg,
+    members,
+  };
+}
+
+/**
+ * PUBLIC invite header (no session): just enough to tell someone what/who a
+ * share link points to — kind, name, icon, and the inviter's display name. No
+ * roster or amounts. Shown on the login screen when arriving via a share link.
+ */
+export async function getTripInviteHeader(tripId: string) {
+  const trip = await requireTripRow(tripId);
+  const [owner] = await db
+    .select({ name: s.tripMembers.name })
+    .from(s.tripMembers)
+    .where(and(eq(s.tripMembers.tripId, tripId), eq(s.tripMembers.role, "owner")))
+    .limit(1);
+  return { kind: "trip" as const, name: trip.name, icon: trip.icon, ownerName: owner?.name ?? null };
 }
 
 export async function createTrip(meId: string, input: CreateTrip) {
@@ -245,23 +303,29 @@ export async function removeCurrency(tripId: string, code: string, meId: string 
 export async function addMember(
   tripId: string,
   input: AddTripMember,
-  meId: string | null,
+  meId: string,
 ): Promise<MemberDTO> {
-  await requireTripRow(tripId);
+  const trip = await requireTripRow(tripId);
   // A trip already has exactly one owner (created with it); adding a second
   // would violate trip_members_one_owner_uk. Reject up front with a clean 409.
   if (input.role === "owner") {
     throw conflict("CANNOT_ADD_OWNER", { hint: "a trip already has an owner" });
   }
+  // The owner pre-adds placeholder names (no profile yet). Anyone else adding a
+  // member is joining as themselves, so the row is linked to their profile — a
+  // guest cannot fabricate a member on someone else's behalf.
+  const isOwnerCaller = trip.ownerId === meId;
   const [member] = await db
     .insert(s.tripMembers)
     .values({
       tripId,
+      profileId: isOwnerCaller ? null : meId,
       name: input.name,
       initial: input.initial,
       color: input.color,
-      role: input.role ?? "member",
-      // status defaults to "pending" (schema default)
+      role: "member",
+      status: isOwnerCaller ? "pending" : "joined",
+      joinedAt: isOwnerCaller ? null : new Date(),
     })
     .returning();
   return memberDTO(member, meId);
@@ -271,28 +335,49 @@ export async function updateMember(
   tripId: string,
   memberId: string,
   patch: MemberPatch,
-  meId: string | null,
+  meId: string,
 ): Promise<MemberDTO> {
-  await requireMemberRow(tripId, memberId);
+  const trip = await requireTripRow(tripId);
+  const member = await requireMemberRow(tripId, memberId);
+  const isOwnerCaller = trip.ownerId === meId;
 
   const set: Partial<typeof s.tripMembers.$inferInsert> = { updatedAt: new Date() };
-  if (patch.name !== undefined) set.name = patch.name;
-  if (patch.initial !== undefined) set.initial = patch.initial;
-  if (patch.color !== undefined) set.color = patch.color;
-  if (patch.status !== undefined) {
-    set.status = patch.status;
-    if (patch.status === "joined") set.joinedAt = new Date();
+  if (isOwnerCaller) {
+    // Owner manages any member's display fields + status.
+    if (patch.name !== undefined) set.name = patch.name;
+    if (patch.initial !== undefined) set.initial = patch.initial;
+    if (patch.color !== undefined) set.color = patch.color;
+    if (patch.status !== undefined) {
+      set.status = patch.status;
+      if (patch.status === "joined") set.joinedAt = new Date();
+    }
+  } else {
+    // A guest may only CLAIM a member as themselves: the target must be
+    // unclaimed (or already theirs), and it links to their profile. They cannot
+    // rename/recolor or touch someone else's identity.
+    if (member.profileId && member.profileId !== meId) {
+      throw forbidden("MEMBER_ALREADY_CLAIMED");
+    }
+    if (member.role === "owner") throw forbidden("CANNOT_CLAIM_OWNER");
+    set.profileId = meId;
+    set.status = "joined";
+    set.joinedAt = new Date();
   }
 
-  const [member] = await db
+  const [member2] = await db
     .update(s.tripMembers)
     .set(set)
     .where(and(eq(s.tripMembers.id, memberId), eq(s.tripMembers.tripId, tripId)))
     .returning();
-  return memberDTO(member, meId);
+  return memberDTO(member2, meId);
 }
 
-export async function removeMember(tripId: string, memberId: string): Promise<void> {
+export async function removeMember(
+  tripId: string,
+  memberId: string,
+  meId: string,
+): Promise<void> {
+  await requireTripOwner(tripId, meId);
   const member = await requireMemberRow(tripId, memberId);
   if (member.role === "owner") throw conflict("CANNOT_REMOVE_OWNER");
 

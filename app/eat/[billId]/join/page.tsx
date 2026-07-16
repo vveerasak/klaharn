@@ -4,72 +4,142 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { uid } from "@/lib/id";
 import { MEMBER_COLORS } from "@/lib/countries";
+import { AUTH_LIVE } from "@/lib/auth/mode";
+import { apiGet } from "@/lib/api/client";
 import { Avatar } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
+import type { Member } from "@/lib/types";
 import { useEatStore } from "@/stores/eatStore";
 import { useSessionStore } from "@/stores/sessionStore";
+
+interface PreviewMemberDTO {
+  id: string;
+  name: string;
+  initial: string;
+  color: string;
+  status: "joined" | "pending";
+  isMe: boolean;
+}
+interface BillPreview {
+  id: string;
+  name: string;
+  icon: string;
+  paidByMemberId: string | null;
+  members: Member[];
+}
 
 export default function EatJoinPage() {
   const router = useRouter();
   const billId = String(useParams().billId);
-  const bill = useEatStore((s) => s.eatBills.find((b) => b.id === billId));
-  const eatHydrated = useEatStore((s) => s.eatHydrated);
   const addBillMember = useEatStore((s) => s.addBillMember);
+  const claimBillMember = useEatStore((s) => s.claimBillMember);
   const setEatJoinedAs = useSessionStore((s) => s.setEatJoinedAs);
+  const eatJoinedAs = useSessionStore((s) => s.eatJoinedAs);
   const profile = useSessionStore((s) => s.profile);
   const profileReady = useSessionStore((s) => s.profileReady);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<BillPreview | null>(null);
+  const [gone, setGone] = useState(false);
 
+  // MOCK: onboard first. Live is handled by the AppShell session bridge.
   useEffect(() => {
-    if (!profileReady) router.replace(`/onboarding?next=/eat/${billId}/join`);
+    if (profileReady || AUTH_LIVE) return;
+    router.replace(`/onboarding?next=${encodeURIComponent(`/eat/${billId}/join`)}`);
   }, [profileReady, billId, router]);
 
+  // Load the join preview directly (the bills list only has bills you belong to).
   useEffect(() => {
-    if (eatHydrated && !bill) router.replace("/eat");
-  }, [eatHydrated, bill, router]);
+    if (!profileReady) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const dto = (await apiGet(`/bills/${billId}/preview`)) as {
+          id: string;
+          name: string;
+          icon: string | null;
+          paidByMemberId: string | null;
+          members: PreviewMemberDTO[];
+        };
+        if (cancelled) return;
+        setPreview({
+          id: dto.id,
+          name: dto.name,
+          icon: dto.icon ?? "🍽️",
+          paidByMemberId: dto.paidByMemberId,
+          members: dto.members.map((m) => ({
+            id: m.id,
+            name: m.name,
+            initial: m.initial,
+            color: m.color,
+            status: m.status,
+            isMe: m.isMe,
+          })),
+        });
+      } catch {
+        if (!cancelled) setGone(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [profileReady, billId]);
 
-  if (!profileReady || !bill) return null;
+  useEffect(() => {
+    if (gone) router.replace("/eat");
+  }, [gone, router]);
 
-  const ownerId = bill.owner ?? bill.paidBy;
-  const ownerMember = bill.members.find((m) => m.id === ownerId);
+  // Already picked an identity on this browser → straight to the bill.
+  useEffect(() => {
+    if (preview && eatJoinedAs[billId]) router.replace(`/eat/${billId}`);
+  }, [preview, eatJoinedAs, billId, router]);
 
-  // Pick an existing name the creator already added for you.
-  const pickExisting = (memberId: string) => {
-    setEatJoinedAs(bill.id, memberId);
-    router.push(`/eat/${bill.id}`);
+  if (!profileReady || !preview) return null;
+
+  const ownerMember = preview.members.find((m) => m.id === preview.paidByMemberId);
+  const alreadyListed = preview.members.some((m) => m.name === profile.name);
+
+  const pickExisting = async (memberId: string) => {
+    if (busy) return;
+    const target = preview.members.find((m) => m.id === memberId);
+    if (!target || target.status === "joined") return;
+    setBusy(true);
+    try {
+      await claimBillMember(billId, memberId);
+      setEatJoinedAs(billId, memberId);
+      router.push(`/eat/${billId}`);
+    } catch {
+      setBusy(false);
+    }
   };
 
-  // Or add yourself as a brand-new member using your profile name.
   const addSelf = async () => {
     if (busy) return;
     setBusy(true);
     const nm = profile.name.trim() || "เพื่อน";
-    const color = MEMBER_COLORS[bill.members.length % MEMBER_COLORS.length];
+    const color = MEMBER_COLORS[preview.members.length % MEMBER_COLORS.length];
     try {
-      const newId = await addBillMember(bill.id, {
+      const newId = await addBillMember(billId, {
         id: uid("p"),
         name: nm,
         initial: Array.from(nm)[0] ?? "?",
         color,
         status: "joined",
       });
-      setEatJoinedAs(bill.id, newId);
-      router.push(`/eat/${bill.id}`);
+      setEatJoinedAs(billId, newId);
+      router.push(`/eat/${billId}`);
     } catch {
       setBusy(false);
     }
   };
 
-  const alreadyListed = bill.members.some((m) => m.name === profile.name);
-
   return (
     <div className="animate-fade-in min-h-screen bg-terracotta text-on-accent flex flex-col">
       <div className="flex-1 flex flex-col justify-center px-6 dt:px-0 dt:max-w-[460px] dt:mx-auto w-full py-10">
         <div className="w-14 h-14 rounded-[18px] bg-white/[0.18] flex items-center justify-center text-[28px] mb-4">
-          {bill.icon}
+          {preview.icon}
         </div>
         <div className="text-[14px] opacity-85">{ownerMember?.name ?? "เพื่อน"} ชวนคุณมาหารบิล</div>
-        <div className="text-[26px] font-bold leading-tight mt-1">{bill.name}</div>
+        <div className="text-[26px] font-bold leading-tight mt-1">{preview.name}</div>
 
         <div className="text-[16px] font-bold mt-7">คุณคือใครในบิลนี้?</div>
         <div className="text-[12.5px] opacity-85 mt-1 leading-[1.5]">
@@ -77,21 +147,22 @@ export default function EatJoinPage() {
         </div>
 
         <div className="mt-4 space-y-2">
-          {bill.members.map((m) => {
-            const isOwner = m.id === ownerId;
+          {preview.members.map((m) => {
             const likely = m.name === profile.name;
+            const taken = m.status === "joined";
             return (
               <button
                 key={m.id}
                 type="button"
+                disabled={busy || taken}
                 onClick={() => pickExisting(m.id)}
-                className="w-full flex items-center gap-3 bg-panel text-ink rounded-[14px] px-3.5 py-3 text-left"
+                className="w-full flex items-center gap-3 bg-panel text-ink rounded-[14px] px-3.5 py-3 text-left disabled:opacity-50"
               >
                 <Avatar color={m.color} initial={m.initial} size={36} />
                 <div className="flex-1 min-w-0">
                   <div className="text-[15px] font-semibold">{m.name}</div>
                   <div className="text-[11.5px] text-muted">
-                    {isOwner ? "เจ้าของบิล" : likely ? "น่าจะเป็นคุณ — แตะเพื่อเข้าเลย" : "แตะถ้านี่คือคุณ"}
+                    {taken ? "เข้าร่วมแล้ว" : likely ? "น่าจะเป็นคุณ — แตะเพื่อเข้าเลย" : "แตะถ้านี่คือคุณ"}
                   </div>
                 </div>
               </button>
@@ -112,13 +183,9 @@ export default function EatJoinPage() {
           </button>
         ) : null}
 
-        <div className="text-[11.5px] opacity-75 mt-3 leading-[1.5]">
-          เพิ่มแล้วคุณจะเข้าไปในนามนี้ แล้วเลือกเมนูที่คุณกินได้เลย
-        </div>
-
         <button
           type="button"
-          onClick={() => router.push(`/eat/${bill.id}`)}
+          onClick={() => router.push(`/eat/${billId}`)}
           className="w-full mt-4 py-3 text-[13.5px] font-semibold opacity-80"
         >
           ยังไม่เข้าร่วมตอนนี้

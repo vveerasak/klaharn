@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { badRequest, conflict, notFound } from "@/lib/api/respond";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/api/respond";
 import type { BillMemberInput, CreateBill, UpdateBill } from "@/lib/contracts/bills";
 import { updateBillItem } from "@/lib/contracts/bills";
 import type { ItemInput } from "@/lib/contracts/expenses";
@@ -45,6 +45,16 @@ async function assertBillExists(billId: string): Promise<void> {
   if (!b) throw notFound("Bill not found");
 }
 
+/** Guard an owner-only bill mutation (edit/delete bill, remove member). */
+export async function requireBillOwner(billId: string, meId: string): Promise<void> {
+  const [b] = await db
+    .select({ ownerId: s.bills.ownerId })
+    .from(s.bills)
+    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
+  if (!b) throw notFound("Bill not found");
+  if (b.ownerId !== meId) throw forbidden("NOT_BILL_OWNER");
+}
+
 function itemDTO(row: typeof s.billItems.$inferSelect, claimedBy: string[]) {
   return {
     id: row.id,
@@ -61,10 +71,20 @@ function itemDTO(row: typeof s.billItems.$inferSelect, claimedBy: string[]) {
  * fetched with two grouped aggregates rather than assembling every bill in full.
  */
 export async function listBills(meId: string) {
+  // Bills I own OR am a member of (a guest who joined via share link).
+  const memberBillRows = await db
+    .select({ billId: s.billMembers.billId })
+    .from(s.billMembers)
+    .where(eq(s.billMembers.profileId, meId));
+  const memberBillIds = Array.from(new Set(memberBillRows.map((r) => r.billId)));
+  const scope = memberBillIds.length
+    ? or(eq(s.bills.ownerId, meId), inArray(s.bills.id, memberBillIds))
+    : eq(s.bills.ownerId, meId);
+
   const rows = await db
     .select()
     .from(s.bills)
-    .where(and(eq(s.bills.ownerId, meId), isNull(s.bills.deletedAt)))
+    .where(and(isNull(s.bills.deletedAt), scope))
     .orderBy(desc(s.bills.createdAt), desc(s.bills.id));
   if (rows.length === 0) return [];
 
@@ -97,6 +117,135 @@ export async function getBill(billId: string, meId: string | null) {
   const ctx = await loadBill(billId);
   if (!ctx) throw notFound("Bill not found");
   return toBillDTO(ctx, meId);
+}
+
+/**
+ * Join-screen data: identity + member roster, NO items/breakdown. Not
+ * membership-gated (the share link is the capability); the full bill stays
+ * owner/member-only via `requireBillAccess`.
+ */
+export async function getBillPreview(billId: string, meId: string | null) {
+  const [bill] = await db
+    .select({ id: s.bills.id, name: s.bills.name, icon: s.bills.icon, paidByMemberId: s.bills.paidByMemberId })
+    .from(s.bills)
+    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
+  if (!bill) throw notFound("Bill not found");
+  const members = await db
+    .select()
+    .from(s.billMembers)
+    .where(eq(s.billMembers.billId, billId))
+    .orderBy(s.billMembers.sortOrder);
+  return {
+    id: bill.id,
+    name: bill.name,
+    icon: bill.icon,
+    paidByMemberId: bill.paidByMemberId,
+    members: members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      initial: m.initial,
+      color: m.color,
+      status: m.status,
+      isMe: m.profileId != null && m.profileId === meId,
+    })),
+  };
+}
+
+/**
+ * PUBLIC invite header (no session): kind + name + icon + inviter name for the
+ * login screen when arriving via a share link. No items/amounts/roster.
+ */
+export async function getBillInviteHeader(billId: string) {
+  const [bill] = await db
+    .select({ name: s.bills.name, icon: s.bills.icon, paidByMemberId: s.bills.paidByMemberId })
+    .from(s.bills)
+    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
+  if (!bill) throw notFound("Bill not found");
+  let ownerName: string | null = null;
+  if (bill.paidByMemberId) {
+    const [m] = await db
+      .select({ name: s.billMembers.name })
+      .from(s.billMembers)
+      .where(eq(s.billMembers.id, bill.paidByMemberId));
+    ownerName = m?.name ?? null;
+  }
+  return { kind: "bill" as const, name: bill.name, icon: bill.icon, ownerName };
+}
+
+/** Guard read/participant access to a bill: the owner or a member linked to me. */
+export async function requireBillAccess(billId: string, meId: string): Promise<void> {
+  const [bill] = await db
+    .select({ ownerId: s.bills.ownerId })
+    .from(s.bills)
+    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
+  if (!bill) throw notFound("Bill not found");
+  if (bill.ownerId === meId) return;
+  const [m] = await db
+    .select({ id: s.billMembers.id })
+    .from(s.billMembers)
+    .where(and(eq(s.billMembers.billId, billId), eq(s.billMembers.profileId, meId)))
+    .limit(1);
+  if (!m) throw forbidden("NOT_BILL_MEMBER");
+}
+
+/**
+ * Claim a bill member as yourself (the eat "นี่คือฉัน" pick): links the row to
+ * your profile + marks it joined, so you become a real member (list + access).
+ * Owner may also rename/recolor. Mirrors the trip member claim.
+ */
+export async function updateBillMember(
+  billId: string,
+  memberId: string,
+  patch: { name?: string; initial?: string; color?: string; status?: "joined" | "pending" },
+  meId: string,
+) {
+  const [bill] = await db
+    .select({ ownerId: s.bills.ownerId, paidByMemberId: s.bills.paidByMemberId })
+    .from(s.bills)
+    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
+  if (!bill) throw notFound("Bill not found");
+  const [member] = await db
+    .select()
+    .from(s.billMembers)
+    .where(and(eq(s.billMembers.id, memberId), eq(s.billMembers.billId, billId)));
+  if (!member) throw notFound("Member not found");
+
+  const set: Partial<typeof s.billMembers.$inferInsert> = { updatedAt: new Date() };
+  if (bill.ownerId === meId) {
+    if (patch.name !== undefined) set.name = patch.name;
+    if (patch.initial !== undefined) set.initial = patch.initial;
+    if (patch.color !== undefined) set.color = patch.color;
+    if (patch.status !== undefined) {
+      set.status = patch.status;
+      if (patch.status === "joined") set.joinedAt = new Date();
+    }
+  } else {
+    // A guest may claim only an UNCLAIMED, not-yet-joined slot (or re-touch their
+    // own). The payer slot is reserved for whoever fronted the money — structural,
+    // not reliant on it happening to be "joined".
+    if (member.profileId && member.profileId !== meId) throw forbidden("MEMBER_ALREADY_CLAIMED");
+    if (member.status === "joined" && member.profileId !== meId) throw forbidden("MEMBER_ALREADY_CLAIMED");
+    if (bill.paidByMemberId === memberId && member.profileId !== meId) {
+      throw forbidden("CANNOT_CLAIM_PAYER");
+    }
+    set.profileId = meId;
+    set.status = "joined";
+    set.joinedAt = new Date();
+  }
+
+  const [row] = await db
+    .update(s.billMembers)
+    .set(set)
+    .where(and(eq(s.billMembers.id, memberId), eq(s.billMembers.billId, billId)))
+    .returning();
+  return {
+    id: row.id,
+    name: row.name,
+    initial: row.initial,
+    color: row.color,
+    status: row.status,
+    isMe: row.profileId != null && row.profileId === meId,
+  };
 }
 
 /**
@@ -189,8 +338,15 @@ export async function deleteBill(billId: string): Promise<void> {
   if (!row) throw notFound("Bill not found");
 }
 
-export async function addMember(billId: string, input: BillMemberInput, meId: string | null = null) {
-  await assertBillExists(billId);
+export async function addMember(billId: string, input: BillMemberInput, meId: string) {
+  const [bill] = await db
+    .select({ ownerId: s.bills.ownerId })
+    .from(s.bills)
+    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
+  if (!bill) throw notFound("Bill not found");
+  // Owner pre-adds placeholder names; anyone else is adding themselves, so the
+  // row links to their profile (a guest can't fabricate a member for someone else).
+  const isOwnerCaller = bill.ownerId === meId;
   const [agg] = await db
     .select({ max: sql<number>`coalesce(max(${s.billMembers.sortOrder}), -1)` })
     .from(s.billMembers)
@@ -199,10 +355,12 @@ export async function addMember(billId: string, input: BillMemberInput, meId: st
     .insert(s.billMembers)
     .values({
       billId,
+      profileId: isOwnerCaller ? null : meId,
       name: input.name,
       initial: input.initial,
       color: input.color,
-      status: input.status ?? "pending",
+      status: isOwnerCaller ? (input.status ?? "pending") : "joined",
+      joinedAt: isOwnerCaller ? null : new Date(),
       sortOrder: Number(agg?.max ?? -1) + 1,
     })
     .returning();

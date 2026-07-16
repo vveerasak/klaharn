@@ -7,6 +7,8 @@ import { BackHeader } from "@/components/ui/BackHeader";
 import { Avatar, SearchBox } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 import { COUNTRIES, filterCountries, findCountry } from "@/lib/countries";
+import { AUTH_LIVE } from "@/lib/auth/mode";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useSessionStore } from "@/stores/sessionStore";
 
 export default function ProfilePage() {
@@ -28,7 +30,14 @@ export default function ProfilePage() {
     setChanging(false);
   };
 
-  const onLogout = () => {
+  const onLogout = async () => {
+    if (AUTH_LIVE) {
+      try {
+        await createSupabaseBrowserClient().auth.signOut();
+      } catch {
+        // fall through — still clear local state below
+      }
+    }
     logout();
     router.replace("/login");
   };
