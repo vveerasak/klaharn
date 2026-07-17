@@ -3,7 +3,7 @@ import { conflict, forbidden, notFound } from "@/lib/api/respond";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { AddTripMember, CreateTrip, UpdateTrip } from "@/lib/contracts/trips";
-import { loadTrip, toTripDTO } from "./assemble";
+import { loadTrip, loadTripsBatch, toTripDTO, type TripContext } from "./assemble";
 
 /**
  * Trips resource: the trip aggregate plus its currencies and members. DB logic
@@ -41,6 +41,18 @@ function memberDTO(m: typeof s.tripMembers.$inferSelect, meId: string | null): M
     status: m.status,
     isMe: m.profileId != null && m.profileId === meId,
   };
+}
+
+/**
+ * Authorize against an ALREADY-LOADED trip context — owner or a member linked to
+ * `meId` — with no extra query. Mirrors `requireTripMember` so read/write paths
+ * that must call `loadTrip` anyway can authorize in-memory instead of paying a
+ * separate guard round-trip. Same error contract (403 NOT_TRIP_MEMBER).
+ */
+export function assertTripMember(ctx: TripContext, meId: string): void {
+  if (ctx.trip.ownerId === meId) return;
+  if (ctx.members.some((m) => m.profileId === meId)) return;
+  throw forbidden("NOT_TRIP_MEMBER");
 }
 
 /** Load the (non-deleted) trip row or throw 404. Used to guard mutations. */
@@ -105,34 +117,30 @@ export async function listTrips(meId: string) {
     .where(and(isNull(s.trips.deletedAt), scope))
     .orderBy(desc(s.trips.createdAt));
 
-  // v1: assemble each trip via loadTrip+toTripDTO (acceptable per spec) and
-  // project down to a summary shape.
-  const summaries = [];
+  // Batch-load every trip's context in a fixed number of round-trips and return
+  // the FULL DTOs. The client used to fetch this light list and then GET each
+  // trip individually (N+1); returning full DTOs here (which loadTripsBatch has
+  // already assembled) lets the client hydrate from one request. Preserves the
+  // createdAt-desc order of `rows`.
+  const ctxById = await loadTripsBatch(rows.map((r) => r.id));
+  const trips = [];
   for (const { id } of rows) {
-    const ctx = await loadTrip(id);
-    if (!ctx) continue;
-    const dto = toTripDTO(ctx, meId);
-    summaries.push({
-      id: dto.id,
-      name: dto.name,
-      meta: dto.meta,
-      baseCurrency: dto.baseCurrency,
-      currencies: dto.currencies,
-      icon: dto.icon,
-      iconBg: dto.iconBg,
-      totalMinor: dto.totalMinor,
-      memberCount: dto.members.length,
-      createdAt: dto.createdAt,
-      updatedAt: dto.updatedAt,
-    });
+    const ctx = ctxById.get(id);
+    if (ctx) trips.push(toTripDTO(ctx, meId));
   }
-  return summaries;
+  return trips;
 }
 
-/** Full trip DTO (members, expenses, computed balances/transfers) or 404. */
+/**
+ * Full trip DTO (members, expenses, computed balances/transfers) or 404.
+ * When `meId` is a session user, authorizes membership from the loaded context
+ * (so the caller does NOT need a separate `requireTripMember` guard round-trip).
+ * `meId === null` is an internal/trusted call and skips the check.
+ */
 export async function getTrip(tripId: string, meId: string | null) {
   const ctx = await loadTrip(tripId);
   if (!ctx) throw notFound("Trip not found");
+  if (meId !== null) assertTripMember(ctx, meId);
   return toTripDTO(ctx, meId);
 }
 

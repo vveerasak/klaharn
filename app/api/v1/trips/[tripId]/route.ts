@@ -1,19 +1,13 @@
 import { noContent, ok, readJson, route } from "@/lib/api/respond";
 import { requireUserId } from "@/lib/auth/current-user";
 import { updateTrip as updateTripSchema } from "@/lib/contracts/trips";
-import {
-  deleteTrip,
-  getTrip,
-  requireTripMember,
-  requireTripOwner,
-  updateTrip,
-} from "@/lib/repositories/trips.repo";
+import { deleteTrip, getTrip, requireTripOwner, updateTrip } from "@/lib/repositories/trips.repo";
 
 /** GET /api/v1/trips/:tripId — full trip DTO (members, expenses, balances). Members only. */
 export const GET = route(async (_req, ctx) => {
   const { tripId } = await ctx.params;
   const meId = await requireUserId();
-  await requireTripMember(tripId, meId);
+  // getTrip authorizes membership from the context it loads (no separate guard).
   return ok(await getTrip(tripId, meId));
 });
 

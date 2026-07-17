@@ -24,7 +24,11 @@ export function useReceiptAdjustments(
   const pending = useRef<Adjustments>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistRef = useRef(persist);
-  persistRef.current = persist;
+  // Keep the latest `persist` without touching the ref during render (the debounced
+  // flush / unmount flush read it well after this effect has run).
+  useEffect(() => {
+    persistRef.current = persist;
+  });
 
   const flush = () => {
     if (timer.current) {

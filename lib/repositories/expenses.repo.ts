@@ -10,6 +10,7 @@ import type { CurrencyCode } from "@/lib/types";
 import type { CreateExpense, ItemInput, UpdateExpense } from "@/lib/contracts/expenses";
 import { breakdownDTO, loadTrip, toTripDTO, toTripMinor } from "./assemble";
 import { resolveRateScaled } from "./reference.repo";
+import { assertTripMember } from "./trips.repo";
 
 /**
  * Resolve the FX snapshot to store on an expense. NULL when the expense is in
@@ -65,21 +66,18 @@ async function requireTrip(tripId: string) {
   return ctx;
 }
 
-/** The single-expense DTO (shape from `toTripDTO(...).expenses`). */
-export async function getExpense(tripId: string, expenseId: string) {
+/**
+ * The single-expense DTO (shape from `toTripDTO(...).expenses`). Pass `meId` to
+ * authorize membership from the loaded context (GET route path, so no separate
+ * guard query); internal callers omit it (already authorized upstream).
+ */
+export async function getExpense(tripId: string, expenseId: string, meId?: string) {
   const ctx = await requireTrip(tripId);
+  if (meId !== undefined) assertTripMember(ctx, meId);
   const dto = toTripDTO(ctx, null);
   const expense = dto.expenses.find((e) => e.id === expenseId);
   if (!expense) throw notFound("Expense not found");
   return expense;
-}
-
-/** The single-item DTO (shape from an expense's `items[]`). */
-async function getItem(tripId: string, expenseId: string, itemId: string) {
-  const expense = await getExpense(tripId, expenseId);
-  const item = expense.items.find((it) => it.id === itemId);
-  if (!item) throw notFound("Item not found");
-  return item;
 }
 
 /**
@@ -105,8 +103,9 @@ async function syncItemsGross(expenseId: string): Promise<void> {
     .where(eq(s.expenses.id, expenseId));
 }
 
-export async function createExpense(tripId: string, input: CreateExpense) {
+export async function createExpense(tripId: string, input: CreateExpense, meId: string) {
   const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
   const base = ctx.trip.baseCurrencyCode as CurrencyCode;
   const occurredAt = input.occurredAt ?? todayFxDay();
   const fx = await resolveFxSnapshot(input.currency, base, occurredAt, input.fxMode, input.manualRate);
@@ -168,8 +167,14 @@ export async function createExpense(tripId: string, input: CreateExpense) {
   return getExpense(tripId, expenseId);
 }
 
-export async function updateExpense(tripId: string, expenseId: string, patch: UpdateExpense) {
+export async function updateExpense(
+  tripId: string,
+  expenseId: string,
+  patch: UpdateExpense,
+  meId: string,
+) {
   const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
   const existing = ctx.expenses.find((e) => e.id === expenseId);
   if (!existing) throw notFound("Expense not found");
   const base = ctx.trip.baseCurrencyCode as CurrencyCode;
@@ -257,8 +262,9 @@ export async function updateExpense(tripId: string, expenseId: string, patch: Up
 }
 
 /** Soft delete (sets `deleted_at`). Idempotent 404 once already gone. */
-export async function deleteExpense(tripId: string, expenseId: string) {
+export async function deleteExpense(tripId: string, expenseId: string, meId: string) {
   const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
   if (!ctx.expenses.some((e) => e.id === expenseId)) throw notFound("Expense not found");
   const now = new Date();
   await db
@@ -267,12 +273,14 @@ export async function deleteExpense(tripId: string, expenseId: string) {
     .where(and(eq(s.expenses.id, expenseId), eq(s.expenses.tripId, tripId)));
 }
 
-export async function addItem(tripId: string, expenseId: string, item: ItemInput) {
+export async function addItem(tripId: string, expenseId: string, item: ItemInput, meId: string) {
   const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
   const expense = ctx.expenses.find((e) => e.id === expenseId);
   if (!expense) throw notFound("Expense not found");
 
   const itemId = randomUUID();
+  const price = BigInt(item.priceMinor);
   const sortOrder = expense.items.length; // append at the end
 
   await db.transaction(async (tx) => {
@@ -280,7 +288,7 @@ export async function addItem(tripId: string, expenseId: string, item: ItemInput
       id: itemId,
       expenseId,
       name: item.name,
-      priceMinor: BigInt(item.priceMinor),
+      priceMinor: price,
       alcohol: item.alcohol,
       quantity: item.quantity,
       sortOrder,
@@ -292,8 +300,24 @@ export async function addItem(tripId: string, expenseId: string, item: ItemInput
     }
   });
 
-  await syncItemsGross(expenseId);
-  return getItem(tripId, expenseId, itemId);
+  // Keep items-mode amount_minor = gross subtotal, computed from the loaded
+  // context + the new line — no re-SELECT of split mode / prices (W6).
+  if (expense.splitMode === "items") {
+    const gross = expense.items.reduce((a, it) => a + it.priceMinor, 0n) + price;
+    await db
+      .update(s.expenses)
+      .set({ amountMinor: gross, updatedAt: new Date() })
+      .where(eq(s.expenses.id, expenseId));
+  }
+
+  return {
+    id: itemId,
+    name: item.name,
+    priceMinor: price,
+    alcohol: item.alcohol,
+    quantity: item.quantity,
+    claimedBy: item.claimedBy,
+  };
 }
 
 export async function updateItem(
@@ -301,8 +325,16 @@ export async function updateItem(
   expenseId: string,
   itemId: string,
   patch: UpdateItemPatch,
+  meId: string,
 ) {
-  await getItem(tripId, expenseId, itemId); // 404s if trip/expense/item missing
+  // Load the trip once, authorize, and locate the item — then rebuild the
+  // response DTO from the (in-memory patched) item instead of a second load (W4).
+  const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
+  const expense = ctx.expenses.find((e) => e.id === expenseId);
+  if (!expense) throw notFound("Expense not found");
+  const item = expense.items.find((it) => it.id === itemId);
+  if (!item) throw notFound("Item not found");
 
   const set: Partial<typeof s.expenseItems.$inferInsert> = {};
   if (patch.name !== undefined) set.name = patch.name;
@@ -312,16 +344,48 @@ export async function updateItem(
 
   if (Object.keys(set).length) {
     await db.update(s.expenseItems).set(set).where(eq(s.expenseItems.id, itemId));
-    if (patch.priceMinor !== undefined) await syncItemsGross(expenseId);
+    // Mirror the write into the loaded row (clean scalars from the patch, not
+    // `set`, whose insert-typed values may be SQL expressions).
+    if (patch.name !== undefined) item.name = patch.name;
+    if (patch.priceMinor !== undefined) item.priceMinor = BigInt(patch.priceMinor);
+    if (patch.alcohol !== undefined) item.alcohol = patch.alcohol;
+    if (patch.quantity !== undefined) item.quantity = patch.quantity;
+    if (patch.priceMinor !== undefined && expense.splitMode === "items") {
+      const gross = expense.items.reduce((a, it) => a + it.priceMinor, 0n);
+      await db
+        .update(s.expenses)
+        .set({ amountMinor: gross, updatedAt: new Date() })
+        .where(eq(s.expenses.id, expenseId));
+    }
   }
-  return getItem(tripId, expenseId, itemId);
+  return {
+    id: item.id,
+    name: item.name,
+    priceMinor: item.priceMinor,
+    alcohol: item.alcohol,
+    quantity: item.quantity,
+    claimedBy: item.claimedBy,
+  };
 }
 
 /** Delete a line item; its claims cascade (FK `on delete cascade`). */
-export async function deleteItem(tripId: string, expenseId: string, itemId: string) {
-  await getItem(tripId, expenseId, itemId); // 404s if trip/expense/item missing
+export async function deleteItem(tripId: string, expenseId: string, itemId: string, meId: string) {
+  const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
+  const expense = ctx.expenses.find((e) => e.id === expenseId);
+  if (!expense) throw notFound("Expense not found");
+  if (!expense.items.some((it) => it.id === itemId)) throw notFound("Item not found");
+
   await db.delete(s.expenseItems).where(eq(s.expenseItems.id, itemId));
-  await syncItemsGross(expenseId);
+  if (expense.splitMode === "items") {
+    const gross = expense.items
+      .filter((it) => it.id !== itemId)
+      .reduce((a, it) => a + it.priceMinor, 0n);
+    await db
+      .update(s.expenses)
+      .set({ amountMinor: gross, updatedAt: new Date() })
+      .where(eq(s.expenses.id, expenseId));
+  }
 }
 
 /** Idempotent claim toggle. `on` → insert (no-op if present); off → delete. */
@@ -331,11 +395,14 @@ export async function setClaim(
   itemId: string,
   memberId: string,
   on: boolean,
+  meId: string,
 ) {
   const ctx = await requireTrip(tripId);
+  assertTripMember(ctx, meId);
   const expense = ctx.expenses.find((e) => e.id === expenseId);
   if (!expense) throw notFound("Expense not found");
-  if (!expense.items.some((it) => it.id === itemId)) throw notFound("Item not found");
+  const item = expense.items.find((it) => it.id === itemId);
+  if (!item) throw notFound("Item not found");
   if (!ctx.members.some((m) => m.id === memberId)) throw notFound("Member not found");
 
   if (on) {
@@ -343,14 +410,23 @@ export async function setClaim(
       .insert(s.expenseItemClaims)
       .values({ expenseItemId: itemId, memberId })
       .onConflictDoNothing();
+    if (!item.claimedBy.includes(memberId)) item.claimedBy.push(memberId);
   } else {
     await db
       .delete(s.expenseItemClaims)
       .where(
         and(eq(s.expenseItemClaims.expenseItemId, itemId), eq(s.expenseItemClaims.memberId, memberId)),
       );
+    item.claimedBy = item.claimedBy.filter((x) => x !== memberId);
   }
-  return getItem(tripId, expenseId, itemId);
+  return {
+    id: item.id,
+    name: item.name,
+    priceMinor: item.priceMinor,
+    alcohol: item.alcohol,
+    quantity: item.quantity,
+    claimedBy: item.claimedBy,
+  };
 }
 
 /**
@@ -358,8 +434,9 @@ export async function setClaim(
  * Items mode → full receipt computation (gross/food/discount/service/vat/net).
  * Equal mode → the equal per-head allocation across its participants.
  */
-export async function breakdown(tripId: string, expenseId: string) {
+export async function breakdown(tripId: string, expenseId: string, meId?: string) {
   const ctx = await requireTrip(tripId);
+  if (meId !== undefined) assertTripMember(ctx, meId);
   const tm = toTripMinor(ctx);
   const em = tm.expenses.find((e) => e.id === expenseId);
   if (!em) throw notFound("Expense not found");

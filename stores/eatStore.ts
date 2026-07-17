@@ -58,9 +58,10 @@ export const useEatStore = create<EatState>()((set, get) => {
       if (get().eatLoading) return;
       set({ eatLoading: true });
       try {
-        const list = (await apiGet("/bills")) as { data: { id: string }[] };
-        const eatBills = await Promise.all(list.data.map((b) => fetchBill(b.id)));
-        set({ eatBills, eatHydrated: true });
+        // GET /bills returns full BillDTOs, so one request hydrates everything
+        // (no per-bill GET fan-out).
+        const list = (await apiGet("/bills")) as { data: BillDTO[] };
+        set({ eatBills: list.data.map(billFromDTO), eatHydrated: true });
       } catch (err) {
         console.error("[eat] hydrate failed:", err);
       } finally {
@@ -93,42 +94,52 @@ export const useEatStore = create<EatState>()((set, get) => {
       if (patch.foodDiscount !== undefined) body.foodDiscountMinor = toMinorNum(num(patch.foodDiscount), cur);
       if (patch.serviceRate !== undefined) body.serviceRateBps = Math.round(num(patch.serviceRate) * 100);
       if (patch.vatRate !== undefined) body.vatRateBps = Math.round(num(patch.vatRate) * 100);
-      await apiPatch(`/bills/${billId}`, body);
 
-      // 2. add any brand-new members (ids the server doesn't know yet)
+      // These writes touch independent rows (scalar patch, member adds, item
+      // add/patch/delete), so fire them concurrently instead of one serial
+      // round-trip each — a 10-item edit drops from ~12 sequential calls to one
+      // batch. Only the trailing reconcile refetch waits on all of them.
+      const ops: Promise<unknown>[] = [apiPatch(`/bills/${billId}`, body)];
+
+      // add any brand-new members (ids the server doesn't know yet)
       if (patch.members) {
         for (const m of patch.members) {
           if (!memberIds.has(m.id)) {
-            await apiPost(`/bills/${billId}/members`, {
-              name: m.name,
-              initial: m.initial,
-              color: m.color,
-              status: m.status,
-            });
+            ops.push(
+              apiPost(`/bills/${billId}/members`, {
+                name: m.name,
+                initial: m.initial,
+                color: m.color,
+                status: m.status,
+              }),
+            );
           }
         }
       }
 
-      // 3. reconcile items: delete removed, patch existing, add new
+      // reconcile items: delete removed, patch existing, add new
       if (patch.items) {
         const prev = existing?.items ?? [];
         const nextIds = new Set(patch.items.map((it) => it.id));
         for (const old of prev) {
-          if (!nextIds.has(old.id)) await apiDelete(`/bills/${billId}/items/${old.id}`);
+          if (!nextIds.has(old.id)) ops.push(apiDelete(`/bills/${billId}/items/${old.id}`));
         }
         for (const it of patch.items) {
           if (prev.some((p) => p.id === it.id)) {
-            await apiPatch(`/bills/${billId}/items/${it.id}`, {
-              name: it.name,
-              priceMinor: toMinorNum(it.price, cur),
-              alcohol: it.alcohol,
-            });
+            ops.push(
+              apiPatch(`/bills/${billId}/items/${it.id}`, {
+                name: it.name,
+                priceMinor: toMinorNum(it.price, cur),
+                alcohol: it.alcohol,
+              }),
+            );
           } else {
-            await apiPost(`/bills/${billId}/items`, billItemBody(it, cur));
+            ops.push(apiPost(`/bills/${billId}/items`, billItemBody(it, cur)));
           }
         }
       }
 
+      await Promise.all(ops);
       await refetchBill(billId);
     },
 
@@ -178,8 +189,8 @@ export const useEatStore = create<EatState>()((set, get) => {
       if (patch.foodDiscount !== undefined) body.foodDiscountMinor = toMinorNum(num(patch.foodDiscount), cur);
       if (patch.serviceRate !== undefined) body.serviceRateBps = Math.round(num(patch.serviceRate) * 100);
       if (patch.vatRate !== undefined) body.vatRateBps = Math.round(num(patch.vatRate) * 100);
-      await apiPatch(`/bills/${billId}`, body);
-      await refetchBill(billId);
+      // PATCH returns the updated bill — replace directly (no extra refetch GET).
+      replace(billFromDTO((await apiPatch(`/bills/${billId}`, body)) as BillDTO));
     },
 
     addBillMember: async (billId, member) => {

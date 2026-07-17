@@ -57,6 +57,8 @@ export const billMembers = pgTable(
       .on(t.billId, t.profileId)
       .where(sql`${t.profileId} is not null`),
     index("bill_members_bill_idx").on(t.billId),
+    // "list my bills" filters bill_members by profile_id; mirror trip_members_profile_idx.
+    index("bill_members_profile_idx").on(t.profileId),
     check("bill_members_color_hex", sql`${t.color} ~ '^#[0-9A-Fa-f]{6}$'`),
   ],
 );

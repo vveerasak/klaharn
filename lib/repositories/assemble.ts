@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { CurrencyCode } from "@/lib/types";
@@ -57,63 +57,90 @@ function groupBy<T, K>(rows: T[], key: (r: T) => K): Map<K, T[]> {
   return m;
 }
 
-export async function loadTrip(tripId: string): Promise<TripContext | null> {
-  const [trip] = await db
-    .select()
-    .from(s.trips)
-    .where(and(eq(s.trips.id, tripId), isNull(s.trips.deletedAt)));
-  if (!trip) return null;
+/**
+ * Batch-load many trips' full contexts in a fixed number of round-trips
+ * (independent of trip count): 3 waves of `inArray` queries instead of one
+ * per-trip load. This matters because the DB is remote (~150ms/round-trip), so
+ * a per-trip loop is death by latency. `loadTrip` is the single-trip wrapper.
+ */
+export async function loadTripsBatch(tripIds: string[]): Promise<Map<string, TripContext>> {
+  const out = new Map<string, TripContext>();
+  if (tripIds.length === 0) return out;
 
-  const members = await db
-    .select()
-    .from(s.tripMembers)
-    .where(eq(s.tripMembers.tripId, tripId))
-    .orderBy(s.tripMembers.createdAt);
-  const curRows = await db
-    .select()
-    .from(s.tripCurrencies)
-    .where(eq(s.tripCurrencies.tripId, tripId));
-  const expenseRows = await db
-    .select()
-    .from(s.expenses)
-    .where(and(eq(s.expenses.tripId, tripId), isNull(s.expenses.deletedAt)))
-    .orderBy(desc(s.expenses.createdAt));
+  // Wave 1: rows keyed directly by tripId — all independent, run together.
+  const [tripRows, memberRows, curRows, expenseRows, paymentRows] = await Promise.all([
+    db.select().from(s.trips).where(and(inArray(s.trips.id, tripIds), isNull(s.trips.deletedAt))),
+    db
+      .select()
+      .from(s.tripMembers)
+      .where(inArray(s.tripMembers.tripId, tripIds))
+      .orderBy(s.tripMembers.createdAt),
+    db.select().from(s.tripCurrencies).where(inArray(s.tripCurrencies.tripId, tripIds)),
+    db
+      .select()
+      .from(s.expenses)
+      .where(and(inArray(s.expenses.tripId, tripIds), isNull(s.expenses.deletedAt)))
+      .orderBy(desc(s.expenses.createdAt)),
+    db
+      .select()
+      .from(s.settlementPayments)
+      .where(inArray(s.settlementPayments.tripId, tripIds))
+      .orderBy(desc(s.settlementPayments.createdAt)),
+  ]);
 
   const expenseIds = expenseRows.map((e) => e.id);
-  const itemRows = expenseIds.length
-    ? await db
+
+  // Wave 2: children of expenses — items and participants are independent.
+  let itemRows: ExpenseItemRow[] = [];
+  let partRows: (typeof s.expenseParticipants.$inferSelect)[] = [];
+  if (expenseIds.length) {
+    [itemRows, partRows] = await Promise.all([
+      db
         .select()
         .from(s.expenseItems)
         .where(inArray(s.expenseItems.expenseId, expenseIds))
-        .orderBy(s.expenseItems.sortOrder)
-    : [];
+        .orderBy(s.expenseItems.sortOrder),
+      db.select().from(s.expenseParticipants).where(inArray(s.expenseParticipants.expenseId, expenseIds)),
+    ]);
+  }
+
+  // Wave 3: claims depend on the item ids resolved in wave 2.
   const itemIds = itemRows.map((i) => i.id);
   const claimRows = itemIds.length
     ? await db.select().from(s.expenseItemClaims).where(inArray(s.expenseItemClaims.expenseItemId, itemIds))
     : [];
-  const partRows = expenseIds.length
-    ? await db.select().from(s.expenseParticipants).where(inArray(s.expenseParticipants.expenseId, expenseIds))
-    : [];
-  const payments = await db
-    .select()
-    .from(s.settlementPayments)
-    .where(eq(s.settlementPayments.tripId, tripId))
-    .orderBy(desc(s.settlementPayments.createdAt));
 
-  const claimsByItem = groupBy(claimRows, (c) => c.expenseItemId);
-  const partsByExp = groupBy(partRows, (p) => p.expenseId);
+  const membersByTrip = groupBy(memberRows, (m) => m.tripId);
+  const curByTrip = groupBy(curRows, (c) => c.tripId);
+  const expByTrip = groupBy(expenseRows, (e) => e.tripId);
+  const paymentsByTrip = groupBy(paymentRows, (p) => p.tripId);
   const itemsByExp = groupBy(itemRows, (i) => i.expenseId);
+  const partsByExp = groupBy(partRows, (p) => p.expenseId);
+  const claimsByItem = groupBy(claimRows, (c) => c.expenseItemId);
 
-  const expenses = expenseRows.map((e) => ({
-    ...e,
-    participants: (partsByExp.get(e.id) ?? []).map((p) => p.memberId),
-    items: (itemsByExp.get(e.id) ?? []).map((it) => ({
-      ...it,
-      claimedBy: (claimsByItem.get(it.id) ?? []).map((c) => c.memberId),
-    })),
-  }));
+  for (const trip of tripRows) {
+    const expenses = (expByTrip.get(trip.id) ?? []).map((e) => ({
+      ...e,
+      participants: (partsByExp.get(e.id) ?? []).map((p) => p.memberId),
+      items: (itemsByExp.get(e.id) ?? []).map((it) => ({
+        ...it,
+        claimedBy: (claimsByItem.get(it.id) ?? []).map((c) => c.memberId),
+      })),
+    }));
+    out.set(trip.id, {
+      trip,
+      members: membersByTrip.get(trip.id) ?? [],
+      currencies: (curByTrip.get(trip.id) ?? []).map((c) => c.currencyCode),
+      expenses,
+      payments: paymentsByTrip.get(trip.id) ?? [],
+    });
+  }
+  return out;
+}
 
-  return { trip, members, currencies: curRows.map((c) => c.currencyCode), expenses, payments };
+export async function loadTrip(tripId: string): Promise<TripContext | null> {
+  const map = await loadTripsBatch([tripId]);
+  return map.get(tripId) ?? null;
 }
 
 export function toTripMinor(ctx: TripContext): TripMinor {
@@ -239,34 +266,51 @@ export function toTripDTO(ctx: TripContext, meId: string | null) {
   };
 }
 
-export async function loadBill(billId: string): Promise<BillContext | null> {
-  const [bill] = await db
-    .select()
-    .from(s.bills)
-    .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt)));
-  if (!bill) return null;
+/**
+ * Batch-load many bills' contexts in 2 waves (bill+members+items, then claims),
+ * independent of bill count. Mirrors `loadTripsBatch`; `loadBill` wraps it.
+ */
+export async function loadBillsBatch(billIds: string[]): Promise<Map<string, BillContext>> {
+  const out = new Map<string, BillContext>();
+  if (billIds.length === 0) return out;
 
-  const members = await db
-    .select()
-    .from(s.billMembers)
-    .where(eq(s.billMembers.billId, billId))
-    .orderBy(s.billMembers.sortOrder);
-  const itemRows = await db
-    .select()
-    .from(s.billItems)
-    .where(eq(s.billItems.billId, billId))
-    .orderBy(s.billItems.sortOrder);
+  // Wave 1: bill rows + members + items are independent — run together.
+  const [billRows, memberRows, itemRows] = await Promise.all([
+    db.select().from(s.bills).where(and(inArray(s.bills.id, billIds), isNull(s.bills.deletedAt))),
+    db
+      .select()
+      .from(s.billMembers)
+      .where(inArray(s.billMembers.billId, billIds))
+      .orderBy(s.billMembers.sortOrder),
+    db.select().from(s.billItems).where(inArray(s.billItems.billId, billIds)).orderBy(s.billItems.sortOrder),
+  ]);
+
+  // Wave 2: claims depend on the item ids.
   const itemIds = itemRows.map((i) => i.id);
   const claimRows = itemIds.length
     ? await db.select().from(s.billItemClaims).where(inArray(s.billItemClaims.billItemId, itemIds))
     : [];
+
+  const membersByBill = groupBy(memberRows, (m) => m.billId);
+  const itemsByBill = groupBy(itemRows, (i) => i.billId);
   const claimsByItem = groupBy(claimRows, (c) => c.billItemId);
 
-  const items = itemRows.map((it) => ({
-    ...it,
-    claimedBy: (claimsByItem.get(it.id) ?? []).map((c) => c.memberId),
-  }));
-  return { bill, members, items };
+  for (const bill of billRows) {
+    out.set(bill.id, {
+      bill,
+      members: membersByBill.get(bill.id) ?? [],
+      items: (itemsByBill.get(bill.id) ?? []).map((it) => ({
+        ...it,
+        claimedBy: (claimsByItem.get(it.id) ?? []).map((c) => c.memberId),
+      })),
+    });
+  }
+  return out;
+}
+
+export async function loadBill(billId: string): Promise<BillContext | null> {
+  const map = await loadBillsBatch([billId]);
+  return map.get(billId) ?? null;
 }
 
 export function toBillMinor(ctx: BillContext): BillMinor {

@@ -65,9 +65,10 @@ export const useTripsStore = create<TripsState>()((set, get) => {
       if (get().loading) return;
       set({ loading: true });
       try {
-        const list = (await apiGet("/trips")) as { data: { id: string }[] };
-        const trips = await Promise.all(list.data.map((t) => fetchTrip(t.id)));
-        set({ trips, hydrated: true });
+        // GET /trips returns full TripDTOs, so one request hydrates everything
+        // (no per-trip GET fan-out).
+        const list = (await apiGet("/trips")) as { data: TripDTO[] };
+        set({ trips: list.data.map(tripFromDTO), hydrated: true });
       } catch (err) {
         console.error("[trips] hydrate failed:", err);
       } finally {
@@ -228,13 +229,12 @@ export const useTripsStore = create<TripsState>()((set, get) => {
     },
 
     addCurrency: async (tripId, cur) => {
-      await apiPost(`/trips/${tripId}/currencies`, { currency: cur });
-      await refetch(tripId);
+      // POST returns the updated trip — replace directly (no extra refetch GET).
+      replace(tripFromDTO((await apiPost(`/trips/${tripId}/currencies`, { currency: cur })) as TripDTO));
     },
 
     removeCurrency: async (tripId, cur) => {
-      await apiDelete(`/trips/${tripId}/currencies/${cur}`);
-      await refetch(tripId);
+      replace(tripFromDTO((await apiDelete(`/trips/${tripId}/currencies/${cur}`)) as TripDTO));
     },
 
     deleteTrip: async (tripId) => {

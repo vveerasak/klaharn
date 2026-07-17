@@ -1,19 +1,13 @@
 import { noContent, ok, readJson, route } from "@/lib/api/respond";
 import { requireUserId } from "@/lib/auth/current-user";
 import { updateBill as updateBillSchema } from "@/lib/contracts/bills";
-import {
-  deleteBill,
-  getBill,
-  requireBillAccess,
-  requireBillOwner,
-  updateBill,
-} from "@/lib/repositories/bills.repo";
+import { deleteBill, getBill, requireBillOwner, updateBill } from "@/lib/repositories/bills.repo";
 
 /** GET /api/v1/bills/:billId — full bill DTO (members, items, breakdown). Owner/members only. */
 export const GET = route(async (_req, ctx) => {
   const { billId } = await ctx.params;
   const meId = await requireUserId();
-  await requireBillAccess(billId, meId);
+  // getBill authorizes owner/member from the context it loads (no separate guard).
   return ok(await getBill(billId, meId));
 });
 

@@ -1,0 +1,1 @@
+CREATE INDEX "bill_members_profile_idx" ON "bill_members" USING btree ("profile_id");

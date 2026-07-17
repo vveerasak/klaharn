@@ -8,7 +8,14 @@ import type { ItemInput } from "@/lib/contracts/expenses";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { billSharesMinor } from "@/lib/money";
-import { breakdownDTO, loadBill, toBillDTO, toBillMinor } from "@/lib/repositories/assemble";
+import {
+  breakdownDTO,
+  loadBill,
+  loadBillsBatch,
+  toBillDTO,
+  toBillMinor,
+  type BillContext,
+} from "@/lib/repositories/assemble";
 
 type UpdateBillItem = z.infer<typeof updateBillItem>;
 type BillInsert = typeof s.bills.$inferInsert;
@@ -67,8 +74,9 @@ function itemDTO(row: typeof s.billItems.$inferSelect, claimedBy: string[]) {
 }
 
 /**
- * Light list of the current user's bills (newest first). Member/item counts are
- * fetched with two grouped aggregates rather than assembling every bill in full.
+ * The current user's bills (newest first) as FULL DTOs. The client used to fetch
+ * a light list and then GET each bill individually (N+1); batch-assembling them
+ * here lets the client hydrate from a single request.
  */
 export async function listBills(meId: string) {
   // Bills I own OR am a member of (a guest who joined via share link).
@@ -82,40 +90,25 @@ export async function listBills(meId: string) {
     : eq(s.bills.ownerId, meId);
 
   const rows = await db
-    .select()
+    .select({ id: s.bills.id })
     .from(s.bills)
     .where(and(isNull(s.bills.deletedAt), scope))
     .orderBy(desc(s.bills.createdAt), desc(s.bills.id));
   if (rows.length === 0) return [];
 
-  const ids = rows.map((b) => b.id);
-  const memberCounts = await db
-    .select({ billId: s.billMembers.billId, n: sql<number>`count(*)::int` })
-    .from(s.billMembers)
-    .where(inArray(s.billMembers.billId, ids))
-    .groupBy(s.billMembers.billId);
-  const itemCounts = await db
-    .select({ billId: s.billItems.billId, n: sql<number>`count(*)::int` })
-    .from(s.billItems)
-    .where(inArray(s.billItems.billId, ids))
-    .groupBy(s.billItems.billId);
-  const mMap = new Map(memberCounts.map((r) => [r.billId, Number(r.n)]));
-  const iMap = new Map(itemCounts.map((r) => [r.billId, Number(r.n)]));
-
-  return rows.map((b) => ({
-    id: b.id,
-    name: b.name,
-    icon: b.icon,
-    currency: b.currencyCode,
-    memberCount: mMap.get(b.id) ?? 0,
-    itemCount: iMap.get(b.id) ?? 0,
-    createdAt: b.createdAt,
-  }));
+  const ctxById = await loadBillsBatch(rows.map((r) => r.id));
+  const bills = [];
+  for (const { id } of rows) {
+    const ctx = ctxById.get(id);
+    if (ctx) bills.push(toBillDTO(ctx, meId));
+  }
+  return bills;
 }
 
 export async function getBill(billId: string, meId: string | null) {
   const ctx = await loadBill(billId);
   if (!ctx) throw notFound("Bill not found");
+  if (meId !== null) assertBillMember(ctx, meId);
   return toBillDTO(ctx, meId);
 }
 
@@ -170,6 +163,17 @@ export async function getBillInviteHeader(billId: string) {
     ownerName = m?.name ?? null;
   }
   return { kind: "bill" as const, name: bill.name, icon: bill.icon, ownerName };
+}
+
+/**
+ * Authorize against an ALREADY-LOADED bill context (owner or member linked to
+ * `meId`) with no extra query. In-memory mirror of `requireBillAccess` so read
+ * paths that call `loadBill` anyway skip the separate guard round-trip.
+ */
+export function assertBillMember(ctx: BillContext, meId: string): void {
+  if (ctx.bill.ownerId === meId) return;
+  if (ctx.members.some((m) => m.profileId === meId)) return;
+  throw forbidden("NOT_BILL_MEMBER");
 }
 
 /** Guard read/participant access to a bill: the owner or a member linked to me. */
@@ -479,15 +483,18 @@ export async function setClaim(
   memberId: string,
   on: boolean,
 ): Promise<void> {
-  const [item] = await db
-    .select({ id: s.billItems.id })
-    .from(s.billItems)
-    .where(and(eq(s.billItems.id, itemId), eq(s.billItems.billId, billId)));
+  // Both existence checks are independent — one round-trip, not two.
+  const [[item], [member]] = await Promise.all([
+    db
+      .select({ id: s.billItems.id })
+      .from(s.billItems)
+      .where(and(eq(s.billItems.id, itemId), eq(s.billItems.billId, billId))),
+    db
+      .select({ id: s.billMembers.id })
+      .from(s.billMembers)
+      .where(and(eq(s.billMembers.id, memberId), eq(s.billMembers.billId, billId))),
+  ]);
   if (!item) throw notFound("Item not found");
-  const [member] = await db
-    .select({ id: s.billMembers.id })
-    .from(s.billMembers)
-    .where(and(eq(s.billMembers.id, memberId), eq(s.billMembers.billId, billId)));
   if (!member) throw notFound("Member not found");
 
   if (on) {
@@ -502,9 +509,10 @@ export async function setClaim(
   }
 }
 
-export async function breakdown(billId: string) {
+export async function breakdown(billId: string, meId?: string) {
   const ctx = await loadBill(billId);
   if (!ctx) throw notFound("Bill not found");
+  if (meId !== undefined) assertBillMember(ctx, meId);
   return breakdownDTO(billSharesMinor(toBillMinor(ctx)));
 }
 
