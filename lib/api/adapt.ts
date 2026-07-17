@@ -27,7 +27,7 @@ interface ItemDTO {
   claimedBy?: string[];
   addedByMemberId?: string | null;
 }
-interface ExpenseDTO extends ReceiptDTO {
+export interface ExpenseDTO extends ReceiptDTO {
   id: string;
   title: string;
   icon?: string | null;
@@ -98,7 +98,7 @@ function itemFromDTO(it: ItemDTO, cur: CurrencyCode): Item {
   };
 }
 
-function expenseFromDTO(e: ExpenseDTO): Expense {
+export function expenseFromDTO(e: ExpenseDTO): Expense {
   return {
     id: e.id,
     title: e.title,

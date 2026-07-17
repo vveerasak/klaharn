@@ -3,7 +3,15 @@
 import { create } from "zustand";
 import type { CurrencyCode, Expense, Member, Payment, Receipt, Trip } from "@/lib/types";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api/client";
-import { expenseBody, toMinorNum, tripFromDTO, type TripDTO } from "@/lib/api/adapt";
+import {
+  expenseBody,
+  expenseFromDTO,
+  fromMinor,
+  toMinorNum,
+  tripFromDTO,
+  type ExpenseDTO,
+  type TripDTO,
+} from "@/lib/api/adapt";
 
 type Adjustments = Partial<
   Pick<
@@ -11,6 +19,17 @@ type Adjustments = Partial<
     "discountType" | "foodDiscountPct" | "foodDiscount" | "discountSplit" | "serviceRate" | "vatRate"
   >
 >;
+
+/** Payment shape inside the settlements-view response (POST /settlements). */
+type PaymentResponse = {
+  id: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amountMinor: number;
+  currency: CurrencyCode;
+  rawAmountMinor: number;
+  note?: string | null;
+};
 
 interface TripsState {
   trips: Trip[];
@@ -128,9 +147,26 @@ export const useTripsStore = create<TripsState>()((set, get) => {
         return { trips: next };
       });
       try {
-        await apiPost(`/trips/${tripId}/expenses`, expenseBody(expense));
-      } finally {
-        await refetch(tripId).catch((e) => console.error("[trips] refetch after add:", e));
+        const dto = (await apiPost(`/trips/${tripId}/expenses`, expenseBody(expense))) as ExpenseDTO;
+        // Replace the optimistic expense with the server one so its (and its
+        // items') real ids land — no full-trip refetch.
+        const real = expenseFromDTO(dto);
+        set((s) => ({
+          trips: s.trips.map((t) =>
+            t.id !== tripId
+              ? t
+              : { ...t, expenses: t.expenses.map((e) => (e.id === expense.id ? real : e)) },
+          ),
+        }));
+      } catch (err) {
+        console.error("[trips] addExpense failed, reconciling:", err);
+        set((s) => ({
+          trips: s.trips.map((t) =>
+            t.id !== tripId ? t : { ...t, expenses: t.expenses.filter((e) => e.id !== expense.id) },
+          ),
+        }));
+        await refetch(tripId).catch(() => {});
+        throw err;
       }
     },
 
@@ -146,10 +182,14 @@ export const useTripsStore = create<TripsState>()((set, get) => {
         };
         return { trips: next };
       });
+      // Optimistic state already reflects the edit and the client recomputes the
+      // split locally — only reconcile if the write fails (no success-path GET).
       try {
         await apiPatch(`/trips/${tripId}/expenses/${expenseId}`, expenseBody(patch));
-      } finally {
-        await refetch(tripId).catch((e) => console.error("[trips] refetch after edit:", e));
+      } catch (e) {
+        console.error("[trips] editExpense failed, reconciling:", e);
+        await refetch(tripId).catch(() => {});
+        throw e;
       }
     },
 
@@ -208,24 +248,69 @@ export const useTripsStore = create<TripsState>()((set, get) => {
       if (patch.foodDiscount !== undefined) body.foodDiscountMinor = toMinorNum(n(patch.foodDiscount), cur);
       if (patch.serviceRate !== undefined) body.serviceRateBps = Math.round(n(patch.serviceRate) * 100);
       if (patch.vatRate !== undefined) body.vatRateBps = Math.round(n(patch.vatRate) * 100);
-      await apiPatch(`/trips/${tripId}/expenses/${expenseId}`, body);
-      await refetch(tripId);
+      // Optimistic: merge the adjustment fields locally (client recomputes the
+      // breakdown); reconcile only on failure.
+      set((s) => ({
+        trips: s.trips.map((tr) =>
+          tr.id !== tripId
+            ? tr
+            : { ...tr, expenses: tr.expenses.map((ex) => (ex.id === expenseId ? { ...ex, ...patch } : ex)) },
+        ),
+      }));
+      try {
+        await apiPatch(`/trips/${tripId}/expenses/${expenseId}`, body);
+      } catch (err) {
+        console.error("[trips] setExpenseAdjustments failed, reconciling:", err);
+        await refetch(tripId).catch(() => {});
+        throw err;
+      }
     },
 
     recordPayment: async (tripId, pay) => {
-      await apiPost(`/trips/${tripId}/settlements`, {
+      const base = (get().trips.find((t) => t.id === tripId)?.currency ?? "THB") as CurrencyCode;
+      // The POST returns the authoritative settlements view (ids + FX-converted
+      // amounts) — map its payments straight into the store instead of a refetch.
+      const view = (await apiPost(`/trips/${tripId}/settlements`, {
         fromMemberId: pay.from,
         toMemberId: pay.to,
         currency: pay.cur,
         rawAmountMinor: toMinorNum(pay.raw, pay.cur),
         note: pay.note,
-      });
-      await refetch(tripId);
+      })) as { payments: PaymentResponse[] };
+      set((s) => ({
+        trips: s.trips.map((t) =>
+          t.id !== tripId
+            ? t
+            : {
+                ...t,
+                payments: view.payments.map((p) => ({
+                  id: p.id,
+                  from: p.fromMemberId,
+                  to: p.toMemberId,
+                  amount: fromMinor(p.amountMinor, base),
+                  cur: p.currency,
+                  raw: fromMinor(p.rawAmountMinor, p.currency),
+                  note: p.note ?? undefined,
+                })),
+              },
+        ),
+      }));
     },
 
     deletePayment: async (tripId, paymentId) => {
-      await apiDelete(`/trips/${tripId}/settlements/${paymentId}`);
-      await refetch(tripId);
+      // Optimistic remove; balances recompute locally. Reconcile only on failure.
+      set((s) => ({
+        trips: s.trips.map((t) =>
+          t.id !== tripId ? t : { ...t, payments: (t.payments ?? []).filter((p) => p.id !== paymentId) },
+        ),
+      }));
+      try {
+        await apiDelete(`/trips/${tripId}/settlements/${paymentId}`);
+      } catch (e) {
+        console.error("[trips] deletePayment failed, reconciling:", e);
+        await refetch(tripId).catch(() => {});
+        throw e;
+      }
     },
 
     addCurrency: async (tripId, cur) => {
@@ -243,23 +328,73 @@ export const useTripsStore = create<TripsState>()((set, get) => {
     },
 
     addTripMember: async (tripId, member) => {
-      const created = (await apiPost(`/trips/${tripId}/members`, {
-        name: member.name,
-        initial: member.initial,
-        color: member.color,
-      })) as { id: string };
-      await refetch(tripId);
-      return created.id;
+      // Optimistic add, then swap the client id for the server id — no refetch.
+      set((s) => ({
+        trips: s.trips.map((t) => (t.id !== tripId ? t : { ...t, members: [...t.members, member] })),
+      }));
+      try {
+        const created = (await apiPost(`/trips/${tripId}/members`, {
+          name: member.name,
+          initial: member.initial,
+          color: member.color,
+        })) as { id: string };
+        set((s) => ({
+          trips: s.trips.map((t) =>
+            t.id !== tripId
+              ? t
+              : { ...t, members: t.members.map((m) => (m.id === member.id ? { ...m, id: created.id } : m)) },
+          ),
+        }));
+        return created.id;
+      } catch (e) {
+        console.error("[trips] addTripMember failed, reconciling:", e);
+        set((s) => ({
+          trips: s.trips.map((t) =>
+            t.id !== tripId ? t : { ...t, members: t.members.filter((m) => m.id !== member.id) },
+          ),
+        }));
+        await refetch(tripId).catch(() => {});
+        throw e;
+      }
     },
 
     removeTripMember: async (tripId, memberId) => {
-      await apiDelete(`/trips/${tripId}/members/${memberId}`);
-      await refetch(tripId);
+      // Optimistic remove; reconcile on failure (e.g. server 409 PAYER_IN_USE).
+      set((s) => ({
+        trips: s.trips.map((t) =>
+          t.id !== tripId ? t : { ...t, members: t.members.filter((m) => m.id !== memberId) },
+        ),
+      }));
+      try {
+        await apiDelete(`/trips/${tripId}/members/${memberId}`);
+      } catch (e) {
+        console.error("[trips] removeTripMember failed, reconciling:", e);
+        await refetch(tripId).catch(() => {});
+        throw e;
+      }
     },
 
     claimTripMember: async (tripId, memberId) => {
-      await apiPatch(`/trips/${tripId}/members/${memberId}`, { status: "joined" });
-      await refetch(tripId);
+      // Optimistic: mark the claimed member joined + mine; reconcile on failure.
+      set((s) => ({
+        trips: s.trips.map((t) =>
+          t.id !== tripId
+            ? t
+            : {
+                ...t,
+                members: t.members.map((m) =>
+                  m.id === memberId ? { ...m, status: "joined" as const, isMe: true } : m,
+                ),
+              },
+        ),
+      }));
+      try {
+        await apiPatch(`/trips/${tripId}/members/${memberId}`, { status: "joined" });
+      } catch (e) {
+        console.error("[trips] claimTripMember failed, reconciling:", e);
+        await refetch(tripId).catch(() => {});
+        throw e;
+      }
     },
 
     joinTrip: async (tripId, member) => {

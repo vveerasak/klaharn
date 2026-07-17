@@ -194,24 +194,87 @@ export const useEatStore = create<EatState>()((set, get) => {
     },
 
     addBillMember: async (billId, member) => {
-      const created = (await apiPost(`/bills/${billId}/members`, {
-        name: member.name,
-        initial: member.initial,
-        color: member.color,
-        status: "joined",
-      })) as { id: string };
-      await refetchBill(billId);
-      return created.id;
+      // Optimistic add, then swap the client id for the server id — no refetch.
+      set((s) => ({
+        eatBills: s.eatBills.map((b) => (b.id !== billId ? b : { ...b, members: [...b.members, member] })),
+      }));
+      try {
+        const created = (await apiPost(`/bills/${billId}/members`, {
+          name: member.name,
+          initial: member.initial,
+          color: member.color,
+          status: "joined",
+        })) as { id: string };
+        set((s) => ({
+          eatBills: s.eatBills.map((b) =>
+            b.id !== billId
+              ? b
+              : { ...b, members: b.members.map((m) => (m.id === member.id ? { ...m, id: created.id } : m)) },
+          ),
+        }));
+        return created.id;
+      } catch (e) {
+        console.error("[eat] addBillMember failed, reconciling:", e);
+        set((s) => ({
+          eatBills: s.eatBills.map((b) =>
+            b.id !== billId ? b : { ...b, members: b.members.filter((m) => m.id !== member.id) },
+          ),
+        }));
+        await refetchBill(billId).catch(() => {});
+        throw e;
+      }
     },
 
     claimBillMember: async (billId, memberId) => {
-      await apiPatch(`/bills/${billId}/members/${memberId}`, { status: "joined" });
-      await refetchBill(billId);
+      // Optimistic: mark the claimed member joined + mine; reconcile on failure.
+      set((s) => ({
+        eatBills: s.eatBills.map((b) =>
+          b.id !== billId
+            ? b
+            : {
+                ...b,
+                members: b.members.map((m) =>
+                  m.id === memberId ? { ...m, status: "joined" as const, isMe: true } : m,
+                ),
+              },
+        ),
+      }));
+      try {
+        await apiPatch(`/bills/${billId}/members/${memberId}`, { status: "joined" });
+      } catch (e) {
+        console.error("[eat] claimBillMember failed, reconciling:", e);
+        await refetchBill(billId).catch(() => {});
+        throw e;
+      }
     },
 
     addBillItem: async (billId, item) => {
-      await apiPost(`/bills/${billId}/items`, billItemBody(item, curOf(billId)));
-      await refetchBill(billId);
+      // Optimistic add (breakdown recomputes locally), then swap the client id for
+      // the server id so later edits/deletes hit the right row — no refetch GET.
+      set((s) => ({
+        eatBills: s.eatBills.map((b) => (b.id !== billId ? b : { ...b, items: [...b.items, item] })),
+      }));
+      try {
+        const created = (await apiPost(`/bills/${billId}/items`, billItemBody(item, curOf(billId)))) as {
+          id: string;
+        };
+        set((s) => ({
+          eatBills: s.eatBills.map((b) =>
+            b.id !== billId
+              ? b
+              : { ...b, items: b.items.map((it) => (it.id === item.id ? { ...it, id: created.id } : it)) },
+          ),
+        }));
+      } catch (e) {
+        console.error("[eat] addBillItem failed, reconciling:", e);
+        set((s) => ({
+          eatBills: s.eatBills.map((b) =>
+            b.id !== billId ? b : { ...b, items: b.items.filter((it) => it.id !== item.id) },
+          ),
+        }));
+        await refetchBill(billId).catch(() => {});
+        throw e;
+      }
     },
 
     editBillItem: async (billId, itemId, patch) => {
@@ -220,13 +283,37 @@ export const useEatStore = create<EatState>()((set, get) => {
       if (patch.name !== undefined) body.name = patch.name;
       if (patch.price !== undefined) body.priceMinor = toMinorNum(patch.price, cur);
       if (patch.alcohol !== undefined) body.alcohol = patch.alcohol;
-      await apiPatch(`/bills/${billId}/items/${itemId}`, body);
-      await refetchBill(billId);
+      // Optimistic field merge (breakdown recomputes locally); reconcile on failure.
+      set((s) => ({
+        eatBills: s.eatBills.map((b) =>
+          b.id !== billId
+            ? b
+            : { ...b, items: b.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)) },
+        ),
+      }));
+      try {
+        await apiPatch(`/bills/${billId}/items/${itemId}`, body);
+      } catch (e) {
+        console.error("[eat] editBillItem failed, reconciling:", e);
+        await refetchBill(billId).catch(() => {});
+        throw e;
+      }
     },
 
     removeBillItem: async (billId, itemId) => {
-      await apiDelete(`/bills/${billId}/items/${itemId}`);
-      await refetchBill(billId);
+      // Optimistic remove; the breakdown recomputes locally. Reconcile on failure.
+      set((s) => ({
+        eatBills: s.eatBills.map((b) =>
+          b.id !== billId ? b : { ...b, items: b.items.filter((it) => it.id !== itemId) },
+        ),
+      }));
+      try {
+        await apiDelete(`/bills/${billId}/items/${itemId}`);
+      } catch (e) {
+        console.error("[eat] removeBillItem failed, reconciling:", e);
+        await refetchBill(billId).catch(() => {});
+        throw e;
+      }
     },
   };
 });

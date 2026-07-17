@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
-import { notFound } from "@/lib/api/respond";
+import { forbidden, notFound } from "@/lib/api/respond";
 import { allocateEqual, expPool, receiptComputeMinor } from "@/lib/money";
 import { scaleRate } from "@/lib/money/currency";
 import { todayFxDay } from "@/lib/fx/day";
@@ -80,29 +80,6 @@ export async function getExpense(tripId: string, expenseId: string, meId?: strin
   return expense;
 }
 
-/**
- * Keep an items-mode expense's `amount_minor` equal to the gross subtotal
- * (Σ item price). No-op for equal-mode expenses (their amount is user-entered).
- * `amount_minor` is informational; the authoritative net is computed by the
- * engine, so a self-healing recompute after item changes is sufficient.
- */
-async function syncItemsGross(expenseId: string): Promise<void> {
-  const [exp] = await db
-    .select({ splitMode: s.expenses.splitMode })
-    .from(s.expenses)
-    .where(eq(s.expenses.id, expenseId));
-  if (!exp || exp.splitMode !== "items") return;
-  const rows = await db
-    .select({ price: s.expenseItems.priceMinor })
-    .from(s.expenseItems)
-    .where(eq(s.expenseItems.expenseId, expenseId));
-  const gross = rows.reduce((a, r) => a + r.price, 0n);
-  await db
-    .update(s.expenses)
-    .set({ amountMinor: gross, updatedAt: new Date() })
-    .where(eq(s.expenses.id, expenseId));
-}
-
 export async function createExpense(tripId: string, input: CreateExpense, meId: string) {
   const ctx = await requireTrip(tripId);
   assertTripMember(ctx, meId);
@@ -118,53 +95,61 @@ export async function createExpense(tripId: string, input: CreateExpense, meId: 
       ? itemsInput.reduce((sum, it) => sum + BigInt(it.priceMinor), 0n)
       : BigInt(input.amountMinor ?? 0);
 
-  await db.transaction(async (tx) => {
-    await tx.insert(s.expenses).values({
-      id: expenseId,
-      tripId,
-      title: input.title,
-      icon: input.icon,
-      amountMinor,
-      currencyCode: input.currency,
-      paidByMemberId: input.paidByMemberId,
-      splitMode: input.splitMode,
-      occurredAt,
-      fxRateScaled: fx.fxRateScaled,
-      fxIsManual: fx.fxIsManual,
-      ...receiptColsForInsert(input),
-    });
+  // Pre-generate item ids so items and their claims each go in as ONE batch
+  // insert (not a per-item loop of round-trips).
+  const itemValues = itemsInput.map((it, i) => ({
+    id: randomUUID(),
+    expenseId,
+    name: it.name,
+    priceMinor: BigInt(it.priceMinor),
+    alcohol: it.alcohol,
+    quantity: it.quantity,
+    sortOrder: i,
+  }));
+  const claimValues = itemsInput.flatMap((it, i) =>
+    it.claimedBy.map((memberId) => ({ expenseItemId: itemValues[i].id, memberId })),
+  );
+  const participants = input.splitMode === "items" ? [] : (input.participants ?? []);
 
-    if (input.splitMode === "items") {
-      const items = itemsInput;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const itemId = randomUUID();
-        await tx.insert(s.expenseItems).values({
-          id: itemId,
-          expenseId,
-          name: item.name,
-          priceMinor: BigInt(item.priceMinor),
-          alcohol: item.alcohol,
-          quantity: item.quantity,
-          sortOrder: i,
-        });
-        if (item.claimedBy.length) {
-          await tx
-            .insert(s.expenseItemClaims)
-            .values(item.claimedBy.map((memberId) => ({ expenseItemId: itemId, memberId })));
-        }
-      }
-    } else {
-      const participants = input.participants ?? [];
-      if (participants.length) {
-        await tx
-          .insert(s.expenseParticipants)
-          .values(participants.map((memberId) => ({ expenseId, memberId })));
-      }
+  const { expenseRow, itemRows } = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(s.expenses)
+      .values({
+        id: expenseId,
+        tripId,
+        title: input.title,
+        icon: input.icon,
+        amountMinor,
+        currencyCode: input.currency,
+        paidByMemberId: input.paidByMemberId,
+        splitMode: input.splitMode,
+        occurredAt,
+        fxRateScaled: fx.fxRateScaled,
+        fxIsManual: fx.fxIsManual,
+        ...receiptColsForInsert(input),
+      })
+      .returning();
+    let items: (typeof s.expenseItems.$inferSelect)[] = [];
+    if (itemValues.length) items = await tx.insert(s.expenseItems).values(itemValues).returning();
+    if (claimValues.length) await tx.insert(s.expenseItemClaims).values(claimValues);
+    if (participants.length) {
+      await tx
+        .insert(s.expenseParticipants)
+        .values(participants.map((memberId) => ({ expenseId, memberId })));
     }
+    return { expenseRow: row, itemRows: items };
   });
 
-  return getExpense(tripId, expenseId);
+  // Build the response from the loaded context + the just-written rows — no
+  // second full-trip reload.
+  const claimsByItem = new Map<string, string[]>(
+    itemsInput.map((it, i) => [itemValues[i].id, it.claimedBy]),
+  );
+  const items = itemRows.map((r) => ({ ...r, claimedBy: claimsByItem.get(r.id) ?? [] }));
+  ctx.expenses.unshift({ ...expenseRow, items, participants });
+  const created = toTripDTO(ctx, null).expenses.find((e) => e.id === expenseId);
+  if (!created) throw notFound("Expense not found");
+  return created;
 }
 
 export async function updateExpense(
@@ -218,11 +203,41 @@ export async function updateExpense(
     }
   }
 
-  await db.transaction(async (tx) => {
-    await tx
+  // Items-mode amount_minor tracks the gross subtotal; fold it into the same
+  // UPDATE as the rest of the patch instead of a separate re-SELECT/UPDATE pass.
+  if (patch.items !== undefined) {
+    const mode = set.splitMode ?? existing.splitMode;
+    if (mode === "items") {
+      set.amountMinor = patch.items.reduce((a, it) => a + BigInt(it.priceMinor), 0n);
+    }
+  }
+
+  // Pre-build the replacement line set for a single batch insert (not a loop).
+  const itemValues =
+    patch.items !== undefined
+      ? patch.items.map((it, i) => ({
+          id: randomUUID(),
+          expenseId,
+          name: it.name,
+          priceMinor: BigInt(it.priceMinor),
+          alcohol: it.alcohol,
+          quantity: it.quantity,
+          sortOrder: i,
+        }))
+      : null;
+  const claimValues =
+    patch.items !== undefined
+      ? patch.items.flatMap((it, i) =>
+          it.claimedBy.map((memberId) => ({ expenseItemId: itemValues![i].id, memberId })),
+        )
+      : null;
+
+  const { expenseRow, itemRows } = await db.transaction(async (tx) => {
+    const [row] = await tx
       .update(s.expenses)
       .set({ ...set, updatedAt: new Date() })
-      .where(and(eq(s.expenses.id, expenseId), eq(s.expenses.tripId, tripId)));
+      .where(and(eq(s.expenses.id, expenseId), eq(s.expenses.tripId, tripId)))
+      .returning();
 
     if (patch.participants !== undefined) {
       await tx.delete(s.expenseParticipants).where(eq(s.expenseParticipants.expenseId, expenseId));
@@ -234,31 +249,29 @@ export async function updateExpense(
     }
 
     // Full rebuild of the line set (claims come from each item's claimedBy).
-    if (patch.items !== undefined) {
+    let items: (typeof s.expenseItems.$inferSelect)[] | null = null;
+    if (itemValues) {
       await tx.delete(s.expenseItems).where(eq(s.expenseItems.expenseId, expenseId));
-      for (let i = 0; i < patch.items.length; i++) {
-        const item = patch.items[i];
-        const itemId = randomUUID();
-        await tx.insert(s.expenseItems).values({
-          id: itemId,
-          expenseId,
-          name: item.name,
-          priceMinor: BigInt(item.priceMinor),
-          alcohol: item.alcohol,
-          quantity: item.quantity,
-          sortOrder: i,
-        });
-        if (item.claimedBy.length) {
-          await tx
-            .insert(s.expenseItemClaims)
-            .values(item.claimedBy.map((memberId) => ({ expenseItemId: itemId, memberId })));
-        }
-      }
+      items = itemValues.length ? await tx.insert(s.expenseItems).values(itemValues).returning() : [];
+      if (claimValues && claimValues.length) await tx.insert(s.expenseItemClaims).values(claimValues);
     }
+    return { expenseRow: row, itemRows: items };
   });
 
-  if (patch.items !== undefined) await syncItemsGross(expenseId);
-  return getExpense(tripId, expenseId);
+  if (!expenseRow) throw notFound("Expense not found");
+
+  // Reflect the write into the loaded context, then project the DTO — no reload.
+  Object.assign(existing, expenseRow);
+  if (patch.participants !== undefined) existing.participants = patch.participants;
+  if (itemValues) {
+    const claimsByItem = new Map<string, string[]>(
+      patch.items!.map((it, i) => [itemValues[i].id, it.claimedBy]),
+    );
+    existing.items = (itemRows ?? []).map((r) => ({ ...r, claimedBy: claimsByItem.get(r.id) ?? [] }));
+  }
+  const updated = toTripDTO(ctx, null).expenses.find((e) => e.id === expenseId);
+  if (!updated) throw notFound("Expense not found");
+  return updated;
 }
 
 /** Soft delete (sets `deleted_at`). Idempotent 404 once already gone. */
@@ -388,7 +401,11 @@ export async function deleteItem(tripId: string, expenseId: string, itemId: stri
   }
 }
 
-/** Idempotent claim toggle. `on` → insert (no-op if present); off → delete. */
+/**
+ * Idempotent claim toggle. Validates + authorizes with targeted queries in ONE
+ * parallel wave (no full trip assembly) then does the single write. Returns void
+ * — the client toggles optimistically and never reads a body back per tap.
+ */
 export async function setClaim(
   tripId: string,
   expenseId: string,
@@ -396,37 +413,48 @@ export async function setClaim(
   memberId: string,
   on: boolean,
   meId: string,
-) {
-  const ctx = await requireTrip(tripId);
-  assertTripMember(ctx, meId);
-  const expense = ctx.expenses.find((e) => e.id === expenseId);
-  if (!expense) throw notFound("Expense not found");
-  const item = expense.items.find((it) => it.id === itemId);
+): Promise<void> {
+  const [[trip], [item], [member], mine] = await Promise.all([
+    db.select({ ownerId: s.trips.ownerId }).from(s.trips).where(and(eq(s.trips.id, tripId), isNull(s.trips.deletedAt))),
+    db
+      .select({ id: s.expenseItems.id })
+      .from(s.expenseItems)
+      .innerJoin(s.expenses, eq(s.expenseItems.expenseId, s.expenses.id))
+      .where(
+        and(
+          eq(s.expenseItems.id, itemId),
+          eq(s.expenses.id, expenseId),
+          eq(s.expenses.tripId, tripId),
+          isNull(s.expenses.deletedAt),
+        ),
+      ),
+    db
+      .select({ id: s.tripMembers.id })
+      .from(s.tripMembers)
+      .where(and(eq(s.tripMembers.id, memberId), eq(s.tripMembers.tripId, tripId))),
+    db
+      .select({ id: s.tripMembers.id })
+      .from(s.tripMembers)
+      .where(and(eq(s.tripMembers.tripId, tripId), eq(s.tripMembers.profileId, meId)))
+      .limit(1),
+  ]);
+  if (!trip) throw notFound("Trip not found");
+  if (trip.ownerId !== meId && mine.length === 0) throw forbidden("NOT_TRIP_MEMBER");
   if (!item) throw notFound("Item not found");
-  if (!ctx.members.some((m) => m.id === memberId)) throw notFound("Member not found");
+  if (!member) throw notFound("Member not found");
 
   if (on) {
     await db
       .insert(s.expenseItemClaims)
       .values({ expenseItemId: itemId, memberId })
       .onConflictDoNothing();
-    if (!item.claimedBy.includes(memberId)) item.claimedBy.push(memberId);
   } else {
     await db
       .delete(s.expenseItemClaims)
       .where(
         and(eq(s.expenseItemClaims.expenseItemId, itemId), eq(s.expenseItemClaims.memberId, memberId)),
       );
-    item.claimedBy = item.claimedBy.filter((x) => x !== memberId);
   }
-  return {
-    id: item.id,
-    name: item.name,
-    priceMinor: item.priceMinor,
-    alcohol: item.alcohol,
-    quantity: item.quantity,
-    claimedBy: item.claimedBy,
-  };
 }
 
 /**

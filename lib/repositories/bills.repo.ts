@@ -395,20 +395,26 @@ export async function removeMember(billId: string, memberId: string): Promise<vo
 
 /** Add one item; honors `claimedBy` for member ids that belong to this bill. */
 export async function addItem(billId: string, item: ItemInput) {
-  await assertBillExists(billId);
-  const [agg] = await db
-    .select({ max: sql<number>`coalesce(max(${s.billItems.sortOrder}), -1)` })
-    .from(s.billItems)
-    .where(eq(s.billItems.billId, billId));
-
-  const claimIds = item.claimedBy.length
-    ? (
-        await db
+  // Existence check, next sort order, and claim-member validation are all
+  // independent — resolve in ONE parallel wave, not three serial round-trips.
+  const [[bill], [agg], memberRows] = await Promise.all([
+    db
+      .select({ id: s.bills.id })
+      .from(s.bills)
+      .where(and(eq(s.bills.id, billId), isNull(s.bills.deletedAt))),
+    db
+      .select({ max: sql<number>`coalesce(max(${s.billItems.sortOrder}), -1)` })
+      .from(s.billItems)
+      .where(eq(s.billItems.billId, billId)),
+    item.claimedBy.length
+      ? db
           .select({ id: s.billMembers.id })
           .from(s.billMembers)
           .where(and(eq(s.billMembers.billId, billId), inArray(s.billMembers.id, item.claimedBy)))
-      ).map((r) => r.id)
-    : [];
+      : Promise.resolve([] as { id: string }[]),
+  ]);
+  if (!bill) throw notFound("Bill not found");
+  const claimIds = (memberRows as { id: string }[]).map((r) => r.id);
 
   const itemId = randomUUID();
   await db.transaction(async (tx) => {
